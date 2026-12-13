@@ -1,0 +1,1717 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>機材管理ソフト</title>
+
+<!-- ============================================================
+  ★★★ Firebase設定 ★★★
+  プロジェクト「test-54a1b」の設定を埋め込み済みです。
+  別のFirebaseプロジェクトに変える場合は、Firebaseコンソールで
+  ウェブアプリを登録して表示される firebaseConfig に書き換えて
+  ください。設定を空にすると画面に設定手順が表示されます。
+  （Analyticsは使用しないため初期化していません）
+============================================================ -->
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyCzNeQzzoUuMVhZEzE9IEZ8WgVBcTyNuHc",
+  authDomain: "test-54a1b.firebaseapp.com",
+  projectId: "test-54a1b",
+  storageBucket: "test-54a1b.firebasestorage.app",
+  messagingSenderId: "401926525341",
+  appId: "1:401926525341:web:078a2f16ea8219799e9f74",
+  measurementId: "G-MC4CGYGMX2"
+};
+
+/* アプリ設定（必要に応じて書き換え） */
+const appSettings = {
+  idPrefix: "ANK",        // 管理番号の接頭辞（ANK-001形式）
+  collection: "equipment",// Firestoreのコレクション名
+  qrBaseUrl: ""           // QRにURLを入れたい場合：例 "https://example.github.io/equipment/"
+                          // 空ならQRの中身は「ANK-002#2」のような管理番号＋世代になります
+};
+</script>
+
+<style>
+:root{
+  color-scheme: light dark;
+  --bg:#eef1f4; --surface:#ffffff; --surface2:#f6f8fa; --ink:#17242f; --muted:#5d6d7a;
+  --line:#d7dee5; --navy:#16324a; --navy2:#1e425f; --accent:#0e7c66; --accent-ink:#ffffff;
+  --warn:#b45309; --warn-bg:#fef3c7; --danger:#b3261e; --danger-bg:#fdecea;
+  --ok:#0e7c66; --ok-bg:#e0f2ec; --chip:#e8eef3; --shadow:0 10px 30px rgba(16,36,52,.16);
+  --radius:12px;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0e141a; --surface:#17212b; --surface2:#1d2935; --ink:#e8eff5; --muted:#9db0bf;
+    --line:#2b3b49; --navy:#0d2233; --navy2:#14304a; --accent:#2aa98c; --accent-ink:#06231c;
+    --warn:#fbbf24; --warn-bg:#3a2c07; --danger:#f28b82; --danger-bg:#3d1714;
+    --ok:#4ade80; --ok-bg:#0d2b21; --chip:#243443; --shadow:0 10px 30px rgba(0,0,0,.5);
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic UI","Yu Gothic",Meiryo,sans-serif;
+  font-size:15px; line-height:1.55;
+  padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.mono{font-family:ui-monospace,"SF Mono",Consolas,"Roboto Mono",monospace;letter-spacing:.02em}
+
+/* ---------- header ---------- */
+header.top{
+  background:linear-gradient(135deg,var(--navy),var(--navy2)); color:#fff;
+  padding:14px 16px 0;
+}
+.top-inner{max-width:1120px;margin:0 auto}
+.brand{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.brand .mark{flex:0 0 auto;width:38px;height:38px;border-radius:9px;background:#fff;display:grid;place-items:center}
+.brand h1{font-size:19px;margin:0;font-weight:800;letter-spacing:.04em}
+.brand .sub{font-size:12px;opacity:.82}
+.conn{margin-left:auto;font-size:12px;display:flex;align-items:center;gap:7px;background:rgba(255,255,255,.13);
+  padding:6px 11px;border-radius:999px;min-height:32px}
+.conn .dot{width:9px;height:9px;border-radius:50%;background:#fbbf24;flex:0 0 auto}
+.conn.ok .dot{background:#4ade80}.conn.err .dot{background:#f87171}
+nav.tabs{display:flex;gap:4px;margin-top:14px;overflow-x:auto;scrollbar-width:none}
+nav.tabs::-webkit-scrollbar{display:none}
+nav.tabs button{
+  background:transparent;border:0;color:#cfe0ee;padding:10px 16px;min-height:42px;
+  font-weight:700;font-size:14.5px;border-radius:10px 10px 0 0;white-space:nowrap;
+}
+nav.tabs button[aria-selected="true"]{background:var(--bg);color:var(--ink)}
+
+main{max-width:1120px;margin:0 auto;padding:16px 14px 60px}
+.view{display:none}.view.active{display:block}
+
+/* ---------- generic ---------- */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  min-height:40px;padding:8px 16px;border-radius:10px;border:1px solid var(--line);
+  background:var(--surface);color:var(--ink);font-weight:700;font-size:14px;text-decoration:none;
+}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.navy{background:var(--navy2);border-color:var(--navy2);color:#fff}
+.btn.danger{background:var(--danger-bg);border-color:transparent;color:var(--danger)}
+.btn.small{min-height:36px;padding:5px 12px;font-size:13px;border-radius:8px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+.card h2{font-size:16px;margin:0 0 10px}
+.card h3{font-size:14px;margin:18px 0 8px}
+.muted{color:var(--muted)} .small{font-size:12.5px}
+.banner{
+  border-radius:var(--radius);padding:13px 15px;margin-bottom:14px;
+  display:flex;gap:12px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);background:var(--surface);
+}
+.banner.warn{background:var(--warn-bg);border-color:transparent}
+.banner.err{background:var(--danger-bg);border-color:transparent}
+.banner.ok{background:var(--ok-bg);border-color:transparent}
+.banner .grow{flex:1 1 220px}
+.badge{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;
+  padding:2.5px 9px;border-radius:999px;background:var(--chip);color:var(--ink);white-space:nowrap}
+.badge.warn{background:var(--warn-bg);color:var(--warn)}
+.badge.danger{background:var(--danger-bg);color:var(--danger)}
+.badge.ok{background:var(--ok-bg);color:var(--ok)}
+label.field{display:block;margin-bottom:12px}
+label.field>span{display:block;font-size:12.5px;font-weight:700;color:var(--muted);margin-bottom:4px}
+input[type="text"],input[type="search"],input[type="date"],input[type="number"],input[type="email"],
+input[type="password"],select,textarea{
+  width:100%;min-height:42px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;
+  background:var(--surface);color:var(--ink);
+}
+textarea{min-height:74px;resize:vertical}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+@media (max-width:620px){.grid2{grid-template-columns:1fr}}
+.toggle{
+  display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:7px 13px;border-radius:999px;
+  border:1px solid var(--line);background:var(--surface);font-weight:700;font-size:13.5px;
+}
+.toggle .sw{width:18px;height:18px;border-radius:5px;border:2px solid var(--muted);display:grid;place-items:center;
+  font-size:12px;line-height:1;color:transparent;flex:0 0 auto}
+.toggle[aria-pressed="true"]{border-color:var(--accent);background:var(--ok-bg)}
+.toggle[aria-pressed="true"] .sw{background:var(--accent);border-color:var(--accent);color:#fff}
+.toggle-row{display:flex;flex-wrap:wrap;gap:8px}
+pre.code{
+  background:var(--navy);color:#dcebf7;border-radius:10px;padding:13px 15px;overflow-x:auto;
+  font-family:ui-monospace,Consolas,monospace;font-size:12.5px;line-height:1.6;margin:8px 0;
+  white-space:pre-wrap;overflow-wrap:anywhere;
+}
+code.inline{background:var(--chip);padding:1px 6px;border-radius:5px;font-family:ui-monospace,Consolas,monospace;font-size:.92em}
+ol.steps{margin:6px 0;padding-left:1.35em}
+ol.steps li{margin-bottom:9px}
+
+/* ---------- ledger ---------- */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+@media (max-width:700px){.stats{grid-template-columns:repeat(2,1fr)}}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px}
+.stat .num{font-size:24px;font-weight:800;line-height:1.15}
+.stat .lbl{font-size:12px;color:var(--muted);font-weight:700}
+.stat.alert .num{color:var(--warn)}
+.toolbar{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.toolbar .search{flex:1 1 200px}
+.toolbar select{width:auto;flex:0 1 180px}
+.quick{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.item-list{display:flex;flex-direction:column;gap:9px}
+.item{
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  padding:12px 14px;display:flex;gap:13px;align-items:center;cursor:pointer;text-align:left;width:100%;
+}
+.item:hover{border-color:var(--muted)}
+.item .qr-thumb{flex:0 0 auto;width:52px;height:52px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:3px}
+.item .qr-thumb svg{width:100%;height:100%;display:block}
+.item .main{flex:1 1 auto;min-width:0}
+.item .idline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.item .id{font-weight:800;font-size:14px}
+.item .name{font-weight:700;font-size:15.5px;overflow-wrap:anywhere}
+.item .meta{font-size:12.5px;color:var(--muted);display:flex;gap:5px 14px;flex-wrap:wrap;margin-top:2px}
+.item .acts{display:flex;flex-direction:column;gap:7px;flex:0 0 auto}
+@media (max-width:560px){
+  .item{display:grid;grid-template-columns:auto 1fr;align-items:start}
+  .item .acts{grid-column:1/-1;flex-direction:row;flex-wrap:wrap}
+  .item .acts .btn{flex:1 1 auto}
+  .item .qr-thumb{width:44px;height:44px}
+  .toolbar select{flex:1 1 140px;max-width:none}
+  .toolbar .btn{flex:1 1 auto}
+}
+.empty{padding:38px 18px;text-align:center;color:var(--muted)}
+
+/* ---------- drawer / modal ---------- */
+.overlay{position:fixed;inset:0;background:rgba(8,18,28,.55);z-index:40;display:none}
+.overlay.open{display:block}
+.drawer{
+  position:fixed;top:0;right:0;bottom:0;width:min(520px,100vw);background:var(--surface);z-index:41;
+  transform:translateX(105%);transition:transform .22s ease;overflow-y:auto;
+  padding:18px 18px calc(28px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  box-shadow:var(--shadow);
+}
+.drawer.open{transform:none}
+@media (prefers-reduced-motion:reduce){.drawer{transition:none}}
+.drawer-head{display:flex;align-items:flex-start;gap:10px;margin-bottom:6px}
+.drawer-head .grow{flex:1;min-width:0}
+.drawer-head h2{margin:0;font-size:18px;overflow-wrap:anywhere}
+.icon-btn{flex:0 0 auto;width:40px;height:40px;border-radius:10px;border:1px solid var(--line);
+  background:var(--surface2);font-size:17px;display:grid;place-items:center}
+.section{border-top:1px solid var(--line);padding-top:14px;margin-top:16px}
+.section h3{margin:0 0 10px;font-size:14.5px}
+.hist{list-style:none;margin:8px 0;padding:0;font-size:13px}
+.hist li{display:flex;gap:10px;padding:6px 0;border-bottom:1px dashed var(--line);flex-wrap:wrap}
+.hist li:last-child{border-bottom:0}
+.qr-big{width:148px;height:148px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:7px}
+.qr-big svg{width:100%;height:100%;display:block}
+.flex{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.modal{
+  position:fixed;inset:0;z-index:50;display:none;place-items:center;padding:16px;background:rgba(8,18,28,.55);
+}
+.modal.open{display:grid}
+.modal-box{background:var(--surface);border-radius:16px;padding:20px;width:min(560px,100%);
+  max-height:calc(100dvh - 40px);overflow-y:auto;box-shadow:var(--shadow)}
+.modal-box h2{margin:0 0 12px;font-size:17px}
+.toast{
+  position:fixed;left:50%;transform:translate(-50%,20px);opacity:0;pointer-events:none;z-index:60;
+  bottom:calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  background:var(--navy);color:#fff;padding:12px 18px;border-radius:12px;font-weight:700;font-size:14px;
+  box-shadow:var(--shadow);transition:.22s ease;max-width:calc(100vw - 32px);text-align:center;
+}
+.toast.show{transform:translate(-50%,0);opacity:1}
+
+/* ---------- label print ---------- */
+.label-layout{display:grid;grid-template-columns:340px 1fr;gap:16px;align-items:start}
+@media (max-width:900px){.label-layout{grid-template-columns:1fr}}
+.sel-list{display:flex;flex-direction:column;gap:7px;max-height:340px;overflow-y:auto;padding-right:2px}
+.sel-item{
+  display:flex;gap:10px;align-items:center;width:100%;text-align:left;min-height:44px;
+  padding:8px 11px;border:1px solid var(--line);border-radius:10px;background:var(--surface);
+}
+.sel-item[aria-pressed="true"]{border-color:var(--accent);background:var(--ok-bg)}
+.sel-item .box{width:20px;height:20px;border-radius:6px;border:2px solid var(--muted);flex:0 0 auto;
+  display:grid;place-items:center;color:transparent;font-size:13px;font-weight:800}
+.sel-item[aria-pressed="true"] .box{background:var(--accent);border-color:var(--accent);color:#fff}
+.sel-item .nm{flex:1;min-width:0;overflow-wrap:anywhere;word-break:break-word;font-weight:600;font-size:13.5px;line-height:1.4}
+/* 印字／手書き欄／なし の切替 */
+.mode-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
+.mode-lbl{font-size:13px;font-weight:700;min-width:118px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--surface)}
+.seg button{border:0;background:transparent;padding:8px 14px;min-height:38px;font-weight:700;font-size:13px;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.sheet-wrap{container-type:inline-size}
+.sheet{
+  --lu:1cqw; /* 1単位 = シート幅210mmの1% = 2.1mm。ラベル内寸法はすべてこの倍率で実寸に比例 */
+  position:relative;width:100%;aspect-ratio:210/297;background:#fff;border:1px solid var(--line);
+  border-radius:6px;box-shadow:var(--shadow);margin-bottom:16px;overflow:hidden;color:#111;
+}
+.slot{position:absolute;border:1px dashed #c3ccd4;border-radius:2px}
+.slot .pos{position:absolute;top:1px;left:3px;font-size:1.5cqw;color:#9fb0bd;font-family:ui-monospace,monospace}
+/* 1片の拡大プレビュー（実寸48.3×25.4mmの比率そのまま） */
+.zoom-cap{font-size:12.5px;font-weight:700;color:var(--muted);margin:0 0 7px}
+.zoom-box{
+  --lu:4.348cqw; /* 拡大枠の幅＝ラベル1片の幅なので、シート換算（210/48.3倍）に合わせる */
+  container-type:inline-size;position:relative;width:min(460px,100%);aspect-ratio:48.3/25.4;
+  background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);
+  margin-bottom:16px;overflow:hidden;color:#111;
+}
+.zoom-box .label{inset:0;width:100%;height:100%}
+.zoom-empty{display:grid;place-items:center;height:100%;color:#8a99a6;font-size:13px;padding:12px;text-align:center}
+/* ラベル1片：QR幅を固定し、文字は残り幅に収める（はみ出し・切れ防止） */
+.label{
+  position:absolute;display:flex;align-items:center;overflow:hidden;background:#fff;color:#111;
+  gap:calc(.65*var(--lu,1cqw));padding:calc(.55*var(--lu,1cqw)) calc(.65*var(--lu,1cqw));
+}
+.label .lqr{flex:0 0 auto;width:calc(9.5*var(--lu,1cqw));height:calc(9.5*var(--lu,1cqw))}
+.label .lqr svg{width:100%;height:100%;display:block}
+.label .ltx{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;justify-content:center;
+  gap:calc(.3*var(--lu,1cqw));line-height:1.2}
+.label .lid{font-weight:800;font-family:ui-monospace,Consolas,monospace;
+  font-size:calc(1.95*var(--lu,1cqw));letter-spacing:.01em;white-space:nowrap;line-height:1.1}
+.label .lid .lgen{font-weight:600;font-size:.72em;color:#444}
+.label .lname{font-weight:700;font-size:calc(1.42*var(--lu,1cqw));line-height:1.18;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.label .lmeta{font-size:calc(1.32*var(--lu,1cqw));color:#222;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25}
+/* SD用・手書きできる表（フォーマット日／挿入先） */
+.label .ltable{display:grid;grid-template-columns:auto minmax(0,1fr);
+  border:calc(.09*var(--lu,1cqw)) solid #111;margin-top:calc(.12*var(--lu,1cqw))}
+.label .ltable>div{display:flex;align-items:center;min-width:0;
+  padding:calc(.32*var(--lu,1cqw)) calc(.42*var(--lu,1cqw));
+  font-size:calc(1.22*var(--lu,1cqw));line-height:1.2}
+.label .ltable.rows-2>div:nth-child(-n+2){border-bottom:calc(.07*var(--lu,1cqw)) solid #111}
+.label .ltable .th{font-weight:800;background:#eee;white-space:nowrap;
+  border-right:calc(.07*var(--lu,1cqw)) solid #111}
+.label .ltable .td{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.label .ltable .td.mono{font-weight:700}
+.label .hw-line{flex:1;height:calc(1.15*var(--lu,1cqw));border-bottom:calc(.07*var(--lu,1cqw)) dotted #999}
+.label .hw-date{display:flex;align-items:flex-end;gap:calc(.28*var(--lu,1cqw));flex:1;color:#777;
+  font-family:ui-monospace,Consolas,monospace}
+.label .hw-date i{display:block;height:calc(1.15*var(--lu,1cqw));
+  border-bottom:calc(.07*var(--lu,1cqw)) dotted #999}
+.label .hw-date i.y{flex:1.5}.label .hw-date i.m,.label .hw-date i.d{flex:1}
+#printArea{display:none}
+
+@media print{
+  @page{size:A4;margin:0}
+  body{background:#fff;padding:0}
+  body>*{display:none !important}
+  #printArea{display:block !important}
+  .print-sheet{--lu:2.1mm;position:relative;width:210mm;height:297mm;page-break-after:always;overflow:hidden;background:#fff;color:#000}
+  .print-sheet:last-child{page-break-after:auto}
+  .label .ltable .th{background:#eee !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="top-inner">
+    <div class="brand">
+      <span class="mark" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24"><rect x="2" y="2" width="8" height="8" fill="#16324a"/><rect x="4" y="4" width="4" height="4" fill="#fff"/><rect x="14" y="2" width="8" height="8" fill="#16324a"/><rect x="16" y="4" width="4" height="4" fill="#fff"/><rect x="2" y="14" width="8" height="8" fill="#16324a"/><rect x="4" y="16" width="4" height="4" fill="#fff"/><rect x="14" y="14" width="3.5" height="3.5" fill="#0e7c66"/><rect x="18.5" y="18.5" width="3.5" height="3.5" fill="#16324a"/><rect x="18.5" y="14" width="3.5" height="3.5" fill="#16324a" opacity=".45"/><rect x="14" y="18.5" width="3.5" height="3.5" fill="#16324a" opacity=".45"/></svg>
+      </span>
+      <div>
+        <h1>機材管理ソフト</h1>
+        <div class="sub">管理番号・QRラベル・保管場所の台帳</div>
+      </div>
+      <div class="conn" id="connBadge"><span class="dot"></span><span id="connText">未接続</span></div>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-view="ledger" aria-selected="true">機材台帳</button>
+      <button role="tab" data-view="labels" aria-selected="false">ラベル印刷</button>
+      <button role="tab" data-view="settings" aria-selected="false">設定・データ</button>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <!-- ===== setup (config missing) ===== -->
+  <section id="setupView" hidden>
+    <div class="banner warn"><div class="grow">
+      <strong>Firebase設定がまだ入っていません。</strong>
+      下の手順でFirestoreを用意し、このHTML冒頭の <code class="inline">firebaseConfig</code> に設定を貼ると台帳が使えるようになります。
+    </div></div>
+    <div class="card" style="margin-bottom:14px">
+      <h2>設定手順</h2>
+      <ol class="steps">
+        <li><strong>Firebaseプロジェクトを作成</strong>：<a href="https://console.firebase.google.com/" target="_blank" rel="noopener">Firebaseコンソール</a>で「プロジェクトを追加」。Googleアナリティクスは無効でOKです。</li>
+        <li><strong>Firestoreを作成</strong>：左メニュー「構築 → Firestore Database」→「データベースを作成」→ ロケーションは <code class="inline">asia-northeast1</code>（東京）→「本番環境モード」で開始。</li>
+        <li><strong>ログインを有効化（推奨）</strong>：「構築 → Authentication」→「始める」→ ログイン方法で「メール／パスワード」を有効化 → ユーザータブで自分のメールアドレスとパスワードを追加。</li>
+        <li><strong>セキュリティルールを設定</strong>：Firestoreの「ルール」タブに下記を貼って公開します（ログインした人だけ読み書き可能）。</li>
+      </ol>
+      <pre class="code">rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /equipment/{docId} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}</pre>
+      <ol class="steps" start="5">
+        <li><strong>ウェブアプリを登録</strong>：プロジェクトの設定（歯車）→「マイアプリ」→ ウェブ（&lt;/&gt;）アイコン → アプリ名を入れて登録すると <code class="inline">firebaseConfig</code> が表示されます。</li>
+        <li><strong>このHTMLに貼る</strong>：表示された <code class="inline">apiKey</code> や <code class="inline">projectId</code> などを、このファイル冒頭の <code class="inline">firebaseConfig</code> の "" の中に貼り付けます。</li>
+        <li><strong>GitHubに置く</strong>：このHTMLをGitHub Pages等に公開して開き、ログイン後、台帳が空なら「初期データ（ANK-001〜003）を投入」ボタンで最初の3件が入ります。</li>
+      </ol>
+      <p class="small muted">※ apiKeyは秘密鍵ではなくプロジェクトの識別子です。公開されても、上のルールでログイン必須にしておけば第三者は読み書きできません。</p>
+    </div>
+    <div class="card" style="margin-bottom:14px">
+      <h2>貼る前に試す：設定をその場で入力して接続</h2>
+      <p class="small muted">コンソールに表示された <code class="inline">const firebaseConfig = { ... };</code> をまるごと貼り付けると、このタブを開いている間だけ接続して動作確認できます（保存はされません）。</p>
+      <label class="field"><span>firebaseConfigを貼り付け</span>
+        <textarea id="pasteConfig" placeholder='const firebaseConfig = { apiKey: "AIza...", projectId: "...", ... };'></textarea>
+      </label>
+      <button class="btn primary" id="pasteConnectBtn">この設定で接続する</button>
+    </div>
+    <div class="card">
+      <h2>画面だけ確認する</h2>
+      <p class="small muted">初期データ3件入りのデモ表示です。登録・編集・ラベル印刷の操作を試せますが、変更は保存されません。</p>
+      <button class="btn navy" id="demoBtn">デモ表示を開く</button>
+    </div>
+  </section>
+
+  <!-- ===== ledger ===== -->
+  <section class="view active" id="view-ledger">
+    <div id="ledgerBanner"></div>
+    <div class="stats" id="stats"></div>
+    <div class="toolbar">
+      <input type="search" class="search" id="searchInput" placeholder="管理番号・機材名・場所・タグで検索" aria-label="検索">
+      <select id="categoryFilter" aria-label="カテゴリで絞り込み"><option value="">すべてのカテゴリ</option></select>
+      <select id="locationFilter" aria-label="場所で絞り込み"><option value="">すべての場所</option></select>
+      <button class="btn primary" id="addBtn">＋ 機材を登録</button>
+      <button class="btn" id="reloadBtn" title="Firestoreから再読み込み">↻ 更新</button>
+    </div>
+    <div class="quick" id="quickFilters"></div>
+    <div class="item-list" id="itemList"></div>
+  </section>
+
+  <!-- ===== labels ===== -->
+  <section class="view" id="view-labels">
+    <div class="label-layout">
+      <div class="card">
+        <h2>ラベル印刷 <span class="small muted">エーワン L44A-30（A4・44面）</span></h2>
+        <p class="small muted" style="margin-top:0">1片 48.3×25.4mm／4列×11行。印刷時は倍率100%・余白なしで。</p>
+        <h3>印刷する機材</h3>
+        <div class="flex" style="margin-bottom:9px">
+          <button class="btn small" id="selAllBtn">すべて選択</button>
+          <button class="btn small" id="selSdBtn">SDカードのみ</button>
+          <button class="btn small" id="selClearBtn">選択解除</button>
+          <span class="small muted" id="selCount"></span>
+        </div>
+        <div class="sel-list" id="selList"></div>
+        <h3>ラベルに印字する項目</h3>
+        <div class="toggle-row" id="labelOptions"></div>
+        <div id="labelModes"></div>
+        <p class="small muted">SDカードのラベルは表形式になります。「手書き欄」にすると、フォーマット日・挿入先を空欄（罫線付き）で印字するので、ペンで書き込めます。変わるたびに貼り替える必要がありません。</p>
+        <h3>印刷位置</h3>
+        <div class="grid2">
+          <label class="field"><span>開始位置（1〜44）</span>
+            <input type="number" id="startPos" min="1" max="44" value="1"></label>
+          <label class="field"><span>1機材あたりの枚数</span>
+            <input type="number" id="copies" min="1" max="44" value="1"></label>
+          <label class="field"><span>横ずれ補正（mm）</span>
+            <input type="number" id="offsetX" step="0.1" value="0"></label>
+          <label class="field"><span>縦ずれ補正（mm）</span>
+            <input type="number" id="offsetY" step="0.1" value="0"></label>
+        </div>
+        <p class="small muted">使いかけのシートは開始位置をずらして使えます。SDカードは手書き欄にしておけば、フォーマットや挿入先が変わっても書き直すだけです。ラベルが傷んだり印字値を変えたいときは、機材詳細の「ラベルを再発行」から貼り替え用を印刷してください（QRの世代が進み、古いラベルと区別できます）。</p>
+        <button class="btn primary" id="printBtn" style="width:100%;min-height:48px;font-size:15.5px">印刷する</button>
+      </div>
+      <div>
+        <div id="labelZoom"></div>
+        <div class="sheet-wrap" id="sheetPreview"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== settings ===== -->
+  <section class="view" id="view-settings">
+    <div class="card" style="margin-bottom:14px">
+      <h2>接続とログイン</h2>
+      <div id="connInfo" class="small" style="margin-bottom:12px"></div>
+      <div id="loginForm">
+        <div class="grid2">
+          <label class="field"><span>メールアドレス</span>
+            <input type="email" id="loginEmail" autocomplete="username"></label>
+          <label class="field"><span>パスワード</span>
+            <input type="password" id="loginPassword" autocomplete="current-password"></label>
+        </div>
+        <div class="flex">
+          <button class="btn primary" id="loginBtn">ログイン</button>
+          <button class="btn" id="logoutBtn" hidden>ログアウト</button>
+          <span class="small muted" id="loginState"></span>
+        </div>
+        <p class="small muted">Firestoreのルールを「ログイン必須」にしている場合は、ここでログインしてください。ログイン状態はこのタブを閉じるまで保持されます。</p>
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:14px">
+      <h2>データ</h2>
+      <div class="flex" style="margin-bottom:10px">
+        <button class="btn" id="exportBtn">JSONを書き出す</button>
+        <button class="btn" id="importBtn">JSONを読み込む</button>
+        <input type="file" id="importFile" accept="application/json,.json" hidden>
+        <button class="btn" id="seedBtn">初期データ（ANK-001〜003）を投入</button>
+      </div>
+      <p class="small muted" style="margin:0">書き出しはバックアップ用です。読み込みは管理番号が同じ機材を上書きし、無いものは追加します。初期データ投入は、まだ無い番号だけを追加します。</p>
+    </div>
+    <div class="card" style="margin-bottom:14px">
+      <h2>QRコードの中身</h2>
+      <p class="small" style="margin-top:0">現在：<code class="inline mono" id="qrPayloadExample"></code></p>
+      <label class="field"><span>QR用URL（このタブだけの上書き。恒常設定はHTML冒頭の appSettings.qrBaseUrl）</span>
+        <input type="text" id="qrBaseInput" placeholder="https://example.github.io/equipment/"></label>
+      <p class="small muted" style="margin:0">URLを設定すると、QRを読み取ったときにこのページが開き、該当機材の詳細が表示されます。空の場合は管理番号と世代（例 ANK-002#2）だけが入ります。</p>
+    </div>
+    <div class="card">
+      <h2>Firestoreの構成</h2>
+      <p class="small" style="margin-top:0">コレクション <code class="inline" id="collectionName"></code> に、機材1台＝1ドキュメント（ドキュメントID＝管理番号）で保存します。推奨セキュリティルール：</p>
+      <pre class="code">rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /equipment/{docId} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}</pre>
+      <h3>接続できないとき</h3>
+      <ol class="steps">
+        <li><strong>「データベースが見つかりません」</strong>：Firebaseコンソールで「構築 → Firestore Database」からデータベースを作成してください（プロジェクトだけではFirestoreは有効になりません）。</li>
+        <li><strong>「ルールに拒否されました」</strong>：上のルールの場合は、まずこの画面でログインしてください。ログインしても拒否される場合は、コンソールの「ルール」タブの内容と、Authenticationでメール／パスワードが有効化されユーザーが登録されているかを確認してください。</li>
+        <li><strong>ログインできない</strong>：Authenticationの「ログイン方法」でメール／パスワードを有効化し、「ユーザー」タブに自分のアカウントを追加してください。</li>
+      </ol>
+    </div>
+  </section>
+</main>
+
+<div class="overlay" id="overlay"></div>
+<aside class="drawer" id="drawer" aria-label="機材詳細"></aside>
+
+<div class="modal" id="modal"><div class="modal-box" id="modalBox"></div></div>
+<div class="toast" id="toast" role="status"></div>
+<div id="printArea" aria-hidden="true"></div>
+
+<script>
+"use strict";
+/* ================================================================
+   QRコード生成（外部ライブラリ不使用・バイトモード／誤り訂正レベルM／
+   バージョン1〜10）。短い管理番号からURLまで対応。
+================================================================ */
+const QR_M_TABLE = [ // [データコードワード数, ブロックあたりECC数, [[ブロック数,1ブロックのデータ数],...], 位置合わせ中心, 剰余ビット]
+  null,
+  [16, 10, [[1,16]], [], 0],
+  [28, 16, [[1,28]], [6,18], 7],
+  [44, 26, [[1,44]], [6,22], 7],
+  [64, 18, [[2,32]], [6,26], 7],
+  [86, 24, [[2,43]], [6,30], 7],
+  [108,16, [[4,27]], [6,34], 7],
+  [124,18, [[4,31]], [6,22,38], 0],
+  [154,22, [[2,38],[2,39]], [6,24,42], 0],
+  [182,22, [[3,36],[2,37]], [6,26,46], 0],
+  [216,26, [[4,43],[1,44]], [6,28,50], 0]
+];
+const GF_EXP = new Uint8Array(512), GF_LOG = new Uint8Array(256);
+(function(){ let x=1; for(let i=0;i<255;i++){ GF_EXP[i]=x; GF_LOG[x]=i; x<<=1; if(x&0x100) x^=0x11d; } for(let i=255;i<512;i++) GF_EXP[i]=GF_EXP[i-255]; })();
+function gfMul(a,b){ return (a===0||b===0)?0:GF_EXP[GF_LOG[a]+GF_LOG[b]]; }
+function rsGenerator(deg){
+  let poly=[1];
+  for(let i=0;i<deg;i++){
+    const next=new Array(poly.length+1).fill(0);
+    for(let j=0;j<poly.length;j++){ next[j]^=gfMul(poly[j],GF_EXP[i]); next[j+1]^=poly[j]; }
+    poly=next;
+  }
+  return poly; // 低次→高次
+}
+function rsEcc(data, deg){
+  const gen=rsGenerator(deg); // gen[deg]=1
+  const res=new Array(deg).fill(0);
+  for(const b of data){
+    const factor=b^res.shift(); res.push(0);
+    if(factor!==0) for(let i=0;i<deg;i++) res[i]^=gfMul(gen[deg-1-i],factor);
+  }
+  return res;
+}
+function qrDataCodewords(bytes, version){
+  const [dataCw] = QR_M_TABLE[version];
+  const bits=[];
+  const push=(val,len)=>{ for(let i=len-1;i>=0;i--) bits.push((val>>>i)&1); };
+  push(0b0100,4);                       // バイトモード
+  push(bytes.length, version<=9?8:16);  // 文字数
+  for(const b of bytes) push(b,8);
+  const cap=dataCw*8;
+  push(0, Math.min(4, cap-bits.length)); // 終端
+  while(bits.length%8) bits.push(0);
+  const out=[];
+  for(let i=0;i<bits.length;i+=8){ let v=0; for(let j=0;j<8;j++) v=(v<<1)|bits[i+j]; out.push(v); }
+  for(let pad=0xec; out.length<dataCw; pad^=0xec^0x11) out.push(pad);
+  return out;
+}
+function qrInterleave(data, version){
+  const [,eccLen,groups] = QR_M_TABLE[version];
+  const blocks=[]; let pos=0;
+  for(const [count,size] of groups)
+    for(let i=0;i<count;i++){ const d=data.slice(pos,pos+size); pos+=size; blocks.push({d, e:rsEcc(d,eccLen)}); }
+  const out=[];
+  const maxD=Math.max(...blocks.map(b=>b.d.length));
+  for(let i=0;i<maxD;i++) for(const b of blocks) if(i<b.d.length) out.push(b.d[i]);
+  for(let i=0;i<eccLen;i++) for(const b of blocks) out.push(b.e[i]);
+  return out;
+}
+function qrMatrix(text){
+  const bytes=[...new TextEncoder().encode(text)];
+  let version=0;
+  for(let v=1;v<=10;v++){
+    const cap=QR_M_TABLE[v][0]*8;
+    if(4+(v<=9?8:16)+bytes.length*8<=cap){ version=v; break; }
+  }
+  if(!version) throw new Error("QRに入れる文字列が長すぎます");
+  const size=version*4+17;
+  const codewords=qrInterleave(qrDataCodewords(bytes,version),version);
+  const dataBits=[];
+  for(const cw of codewords) for(let i=7;i>=0;i--) dataBits.push((cw>>>i)&1);
+  for(let i=0;i<QR_M_TABLE[version][4];i++) dataBits.push(0);
+
+  // 機能モジュール配置
+  const mod=Array.from({length:size},()=>new Array(size).fill(false));
+  const fn=Array.from({length:size},()=>new Array(size).fill(false));
+  const setF=(x,y,v)=>{ if(0<=x&&x<size&&0<=y&&y<size){ mod[y][x]=!!v; fn[y][x]=true; } };
+  for(let i=0;i<size;i++){ setF(6,i,i%2===0); setF(i,6,i%2===0); } // タイミング
+  const finder=(cx,cy)=>{
+    for(let dy=-4;dy<=4;dy++) for(let dx=-4;dx<=4;dx++){
+      const d=Math.max(Math.abs(dx),Math.abs(dy));
+      setF(cx+dx,cy+dy, d!==2 && d!==4);
+    }
+  };
+  finder(3,3); finder(size-4,3); finder(3,size-4);
+  const centers=QR_M_TABLE[version][3];
+  for(const cy of centers) for(const cx of centers){
+    if((cx===centers[0]&&cy===centers[0])||(cx===centers[0]&&cy===centers[centers.length-1])||
+       (cx===centers[centers.length-1]&&cy===centers[0])) continue;
+    for(let dy=-2;dy<=2;dy++) for(let dx=-2;dx<=2;dx++)
+      setF(cx+dx,cy+dy, Math.max(Math.abs(dx),Math.abs(dy))!==1);
+  }
+  // 形式情報エリアを予約
+  for(let i=0;i<9;i++){ setF(8,i,false); setF(i,8,false); }
+  for(let i=0;i<8;i++){ setF(size-1-i,8,false); setF(8,size-1-i,false); }
+  setF(8,size-8,true); // ダークモジュール
+  if(version>=7){ // バージョン情報
+    let rem=version;
+    for(let i=0;i<12;i++) rem=(rem<<1)^(((rem>>>11)&1)?0x1f25:0);
+    const bits=(version<<12)|(rem&0xfff);
+    for(let i=0;i<18;i++){
+      const bit=((bits>>>i)&1)===1;
+      setF(size-11+(i%3), Math.floor(i/3), bit);
+      setF(Math.floor(i/3), size-11+(i%3), bit);
+    }
+  }
+  // データ配置（右下からジグザグ）
+  let bitPos=0;
+  for(let right=size-1;right>=1;right-=2){
+    if(right===6) right=5;
+    const upward=((right+1)&2)===0;
+    for(let vert=0;vert<size;vert++){
+      for(let j=0;j<2;j++){
+        const x=right-j, y=upward?size-1-vert:vert;
+        if(!fn[y][x]) mod[y][x]= bitPos<dataBits.length ? dataBits[bitPos++]===1 : false;
+      }
+    }
+  }
+  const maskFn=[
+    (x,y)=>(x+y)%2===0, (x,y)=>y%2===0, (x,y)=>x%3===0, (x,y)=>(x+y)%3===0,
+    (x,y)=>(Math.floor(y/2)+Math.floor(x/3))%2===0,
+    (x,y)=>((x*y)%2+(x*y)%3)===0,
+    (x,y)=>(((x*y)%2+(x*y)%3)%2)===0,
+    (x,y)=>(((x+y)%2+(x*y)%3)%2)===0
+  ];
+  const drawFormat=(m,mask)=>{
+    const data=mask; // 誤り訂正レベルM = 00
+    let rem=data;
+    for(let i=0;i<10;i++) rem=(rem<<1)^(((rem>>>9)&1)?0x537:0);
+    const bits=((data<<10)|(rem&0x3ff))^0x5412;
+    const bit=i=>((bits>>>i)&1)===1;
+    for(let i=0;i<=5;i++) m[i][8]=bit(i);
+    m[7][8]=bit(6); m[8][8]=bit(7); m[8][7]=bit(8);
+    for(let i=9;i<15;i++) m[8][14-i]=bit(i);
+    for(let i=0;i<8;i++) m[8][size-1-i]=bit(i);
+    for(let i=8;i<15;i++) m[size-15+i][8]=bit(i);
+    m[size-8][8]=true;
+  };
+  const penalty=m=>{
+    let score=0;
+    const lines=[];
+    for(let y=0;y<size;y++) lines.push(m[y]);
+    for(let x=0;x<size;x++) lines.push(m.map(r=>r[x]));
+    for(const line of lines){
+      let run=1;
+      for(let i=1;i<=size;i++){
+        if(i<size&&line[i]===line[i-1]) run++;
+        else{ if(run>=5) score+=3+(run-5); run=1; }
+      }
+      const s=line.map(v=>v?"1":"0").join("");
+      for(const pat of ["10111010000","00001011101"]){
+        let idx=0; while((idx=s.indexOf(pat,idx))>=0){ score+=40; idx++; }
+      }
+    }
+    for(let y=0;y<size-1;y++) for(let x=0;x<size-1;x++)
+      if(m[y][x]===m[y][x+1]&&m[y][x]===m[y+1][x]&&m[y][x]===m[y+1][x+1]) score+=3;
+    let dark=0; for(const row of m) for(const v of row) if(v) dark++;
+    const total=size*size;
+    const k=Math.max(0, Math.ceil(Math.abs(dark*20-total*10)/total)-1);
+    score+=k*10;
+    return score;
+  };
+  let best=null,bestScore=Infinity;
+  for(let mask=0;mask<8;mask++){
+    const m=mod.map(row=>row.slice());
+    for(let y=0;y<size;y++) for(let x=0;x<size;x++)
+      if(!fn[y][x]&&maskFn[mask](x,y)) m[y][x]=!m[y][x];
+    drawFormat(m,mask);
+    const s=penalty(m);
+    if(s<bestScore){ bestScore=s; best=m; }
+  }
+  return best;
+}
+function qrSvg(text){
+  const m=qrMatrix(text), size=m.length, q=4, total=size+q*2;
+  let d="";
+  for(let y=0;y<size;y++){
+    let x=0;
+    while(x<size){
+      if(!m[y][x]){ x++; continue; }
+      let run=1; while(x+run<size&&m[y][x+run]) run++;
+      d+=`M${x+q} ${y+q}h${run}v1h${-run}z`;
+      x+=run;
+    }
+  }
+  return `<svg viewBox="0 0 ${total} ${total}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="QRコード ${escapeHtml(text)}"><rect width="${total}" height="${total}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+}
+</script>
+
+<script>
+"use strict";
+/* ================================================================
+   機材管理ソフト本体
+   保存先：Cloud Firestore（REST API・SDK不要）
+   構成：コレクション equipment に 機材1台＝1ドキュメント
+         （ドキュメントID＝管理番号 ANK-001 など）
+================================================================ */
+const $=s=>document.querySelector(s);
+const $$=s=>[...document.querySelectorAll(s)];
+function escapeHtml(s){ return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function todayStr(d=new Date()){
+  const p=n=>String(n).padStart(2,"0");
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
+}
+function fmtDate(s){ if(!s) return "—"; const [y,m,d]=String(s).split("-"); return y&&m&&d?`${y}/${Number(m)}/${Number(d)}`:s; }
+let toastTimer=null;
+function toast(msg){
+  const t=$("#toast"); t.textContent=msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove("show"),3200);
+}
+
+/* ---------- state ---------- */
+let runtimeConfig={...firebaseConfig};
+let mode="setup";            // setup | demo | firestore
+let loadState="idle";        // idle | ok | error（接続エラー時は件数を不明として表示）
+let items=[];
+let idToken=null, refreshToken=null, tokenExpiry=0, loginEmail="";
+let qrBaseOverride=null;
+const selectedLabels=new Set();
+const quickState={unformatted:false,uninserted:false,loaned:false,tagged:false};
+const labelOpts={name:true,category:false,location:false,gen:true};
+/* フォーマット日・挿入先の出し方：print=印字 / hand=手書き空欄（表） / off=なし */
+const labelMode={format:"hand",inserted:"hand"};
+let detailId=null, detailNotice="";
+
+const CATEGORIES=["SDカード","microSDカード","ドローン","カメラ","レンズ","音響","照明","バッテリー","ケーブル","三脚・雲台","PC・周辺機器","その他"];
+const isMedia=it=>/SD|メモリ|カード/i.test(it.category||"");
+function lastFormat(it){
+  const h=it.formatHistory||[];
+  return h.length?h.map(x=>x.date).sort().at(-1):"";
+}
+function qrPayload(it){
+  const base=(qrBaseOverride!==null?qrBaseOverride:appSettings.qrBaseUrl||"").trim();
+  const gen=it.labelGen||1;
+  return base?`${base.replace(/#.*$/,"")}#${it.id}/${gen}`:`${it.id}#${gen}`;
+}
+function normalizeItem(raw){
+  const it={
+    id:"",name:"",category:"その他",spec:"",status:"保管中",location:"",insertedIn:"",
+    tagAttached:false,tagName:"",memo:"",
+    formatHistory:[],labelGen:1,labelHistory:[],loan:null,loanHistory:[],
+    createdAt:"",updatedAt:"",...raw
+  };
+  it.formatHistory=Array.isArray(it.formatHistory)?it.formatHistory:[];
+  it.labelHistory=Array.isArray(it.labelHistory)?it.labelHistory:[];
+  it.loanHistory=Array.isArray(it.loanHistory)?it.loanHistory:[];
+  it.labelGen=Math.max(1,parseInt(it.labelGen)||1);
+  it.tagAttached=!!it.tagAttached;
+  return it;
+}
+function seedItems(){
+  const base={status:"保管中",location:"",insertedIn:"",tagAttached:false,tagName:"",memo:"",
+    labelGen:1,loan:null,loanHistory:[],createdAt:"2026-12-14",updatedAt:"2026-12-14"};
+  return [
+    normalizeItem({...base,id:"ANK-001",name:"Antigravity A1 Follow Meキット",category:"ドローン",
+      spec:"8K 360°ドローン（ゴーグル不要・ウォッチ／リングコントローラー自動追尾セット）",
+      formatHistory:[],labelHistory:[{gen:1,date:"2026-12-14",note:"初期登録"}]}),
+    normalizeItem({...base,id:"ANK-002",name:"Amazonベーシック SDXC 64GB",category:"SDカード",
+      spec:"64GB SDXC A2 V30 クラス10 U3",
+      formatHistory:[{date:"2026-12-14",note:"フォーマット済み"}],
+      labelHistory:[{gen:1,date:"2026-12-14",note:"初期登録"}]}),
+    normalizeItem({...base,id:"ANK-003",name:"Amazonベーシック SDXC 64GB",category:"SDカード",
+      spec:"64GB SDXC A2 V30 クラス10 U3",
+      formatHistory:[],labelHistory:[{gen:1,date:"2026-12-14",note:"初期登録"}]})
+  ];
+}
+function nextId(offset=0){
+  const prefix=appSettings.idPrefix||"ANK";
+  const re=new RegExp("^"+prefix.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"-(\\d+)$","i");
+  let max=0;
+  for(const it of items){ const m=re.exec(it.id||""); if(m) max=Math.max(max,parseInt(m[1])); }
+  return `${prefix}-${String(max+1+offset).padStart(3,"0")}`;
+}
+
+/* ---------- Firestore REST ---------- */
+function configReady(c){ return !!(c&&c.apiKey&&c.projectId&&!/YOUR|xxxx/i.test(c.apiKey+c.projectId)); }
+function fsBase(){
+  return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(runtimeConfig.projectId)}/databases/(default)/documents`;
+}
+function fsEncode(v){
+  if(v===null||v===undefined) return {nullValue:null};
+  if(typeof v==="boolean") return {booleanValue:v};
+  if(typeof v==="number") return Number.isInteger(v)?{integerValue:String(v)}:{doubleValue:v};
+  if(typeof v==="string") return {stringValue:v};
+  if(Array.isArray(v)) return {arrayValue:{values:v.map(fsEncode)}};
+  const fields={}; for(const [k,val] of Object.entries(v)) fields[k]=fsEncode(val);
+  return {mapValue:{fields}};
+}
+function fsDecode(v){
+  if(!v||typeof v!=="object") return null;
+  if("stringValue" in v) return v.stringValue;
+  if("booleanValue" in v) return v.booleanValue;
+  if("integerValue" in v) return parseInt(v.integerValue);
+  if("doubleValue" in v) return v.doubleValue;
+  if("nullValue" in v) return null;
+  if("timestampValue" in v) return v.timestampValue;
+  if("arrayValue" in v) return (v.arrayValue.values||[]).map(fsDecode);
+  if("mapValue" in v){
+    const o={}; for(const [k,val] of Object.entries(v.mapValue.fields||{})) o[k]=fsDecode(val);
+    return o;
+  }
+  return null;
+}
+async function ensureToken(){
+  if(idToken&&Date.now()<tokenExpiry-60000) return;
+  if(refreshToken) await refreshIdToken();
+}
+async function fsFetch(path,options={}){
+  await ensureToken();
+  const sep=path.includes("?")?"&":"?";
+  const url=`${fsBase()}${path}${sep}key=${encodeURIComponent(runtimeConfig.apiKey)}`;
+  const headers={"Content-Type":"application/json",...(options.headers||{})};
+  if(idToken) headers.Authorization=`Bearer ${idToken}`;
+  const res=await fetch(url,{...options,headers});
+  const text=await res.text();
+  let json=null; try{ json=text?JSON.parse(text):null; }catch(e){}
+  if(!res.ok){
+    const msg=json?.error?.message||`HTTP ${res.status}`;
+    const err=new Error(msg); err.status=res.status; err.code=json?.error?.status||""; throw err;
+  }
+  return json;
+}
+async function fsList(){
+  const col=encodeURIComponent(appSettings.collection||"equipment");
+  const docs=[]; let pageToken="";
+  do{
+    const q=`/${col}?pageSize=300${pageToken?`&pageToken=${encodeURIComponent(pageToken)}`:""}`;
+    const json=await fsFetch(q);
+    for(const d of json?.documents||[]){
+      const obj={};
+      for(const [k,v] of Object.entries(d.fields||{})) obj[k]=fsDecode(v);
+      obj.id=decodeURIComponent(d.name.split("/").pop());
+      docs.push(normalizeItem(obj));
+    }
+    pageToken=json?.nextPageToken||"";
+  }while(pageToken);
+  return docs.sort((a,b)=>a.id.localeCompare(b.id,undefined,{numeric:true}));
+}
+async function fsSave(it){
+  const col=encodeURIComponent(appSettings.collection||"equipment");
+  const fields={};
+  for(const [k,v] of Object.entries(it)) fields[k]=fsEncode(v);
+  const mask=Object.keys(it).map(k=>`updateMask.fieldPaths=${encodeURIComponent(k)}`).join("&");
+  await fsFetch(`/${col}/${encodeURIComponent(it.id)}?${mask}`,{
+    method:"PATCH",body:JSON.stringify({fields})
+  });
+}
+async function fsDelete(id){
+  const col=encodeURIComponent(appSettings.collection||"equipment");
+  await fsFetch(`/${col}/${encodeURIComponent(id)}`,{method:"DELETE"});
+}
+
+/* ---------- Firebase Auth (REST) ---------- */
+function storeRefresh(){
+  try{
+    const key="eq-refresh-"+runtimeConfig.projectId;
+    if(refreshToken) sessionStorage.setItem(key,JSON.stringify({r:refreshToken,e:loginEmail}));
+    else sessionStorage.removeItem(key);
+  }catch(e){}
+}
+function restoreRefresh(){
+  try{
+    const raw=sessionStorage.getItem("eq-refresh-"+runtimeConfig.projectId);
+    if(raw){ const o=JSON.parse(raw); refreshToken=o.r; loginEmail=o.e||""; }
+  }catch(e){}
+}
+async function login(email,password){
+  const res=await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(runtimeConfig.apiKey)}`,{
+    method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({email,password,returnSecureToken:true})
+  });
+  const json=await res.json().catch(()=>null);
+  if(!res.ok) throw new Error(authErrorText(json?.error?.message||`HTTP ${res.status}`));
+  idToken=json.idToken; refreshToken=json.refreshToken;
+  tokenExpiry=Date.now()+(parseInt(json.expiresIn)||3600)*1000;
+  loginEmail=email; storeRefresh();
+}
+async function refreshIdToken(){
+  const res=await fetch(`https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(runtimeConfig.apiKey)}`,{
+    method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},
+    body:new URLSearchParams({grant_type:"refresh_token",refresh_token:refreshToken})
+  });
+  const json=await res.json().catch(()=>null);
+  if(!res.ok){ idToken=null; refreshToken=null; storeRefresh(); throw new Error("ログインの有効期限が切れました。再度ログインしてください。"); }
+  idToken=json.id_token; refreshToken=json.refresh_token;
+  tokenExpiry=Date.now()+(parseInt(json.expires_in)||3600)*1000;
+  storeRefresh();
+}
+function authErrorText(code){
+  const map={
+    EMAIL_NOT_FOUND:"メールアドレスが登録されていません",
+    INVALID_PASSWORD:"パスワードが違います",
+    INVALID_LOGIN_CREDENTIALS:"メールアドレスまたはパスワードが違います",
+    USER_DISABLED:"このユーザーは無効化されています",
+    OPERATION_NOT_ALLOWED:"メール／パスワード認証が有効化されていません（Firebaseコンソールで有効化してください）",
+    TOO_MANY_ATTEMPTS_TRY_LATER:"試行回数が多すぎます。しばらく待ってください"
+  };
+  return map[code]||code;
+}
+function logout(){
+  idToken=null; refreshToken=null; tokenExpiry=0; loginEmail=""; storeRefresh();
+}
+
+/* ---------- data operations (demo / firestore 共通) ---------- */
+async function persistItem(it){
+  it.updatedAt=todayStr();
+  if(mode==="firestore") await fsSave(it);
+  const i=items.findIndex(x=>x.id===it.id);
+  if(i>=0) items[i]=it; else items.push(it);
+  items.sort((a,b)=>a.id.localeCompare(b.id,undefined,{numeric:true}));
+}
+async function removeItem(id){
+  if(mode==="firestore") await fsDelete(id);
+  items=items.filter(x=>x.id!==id);
+  selectedLabels.delete(id);
+}
+async function loadFromFirestore(){
+  items=await fsList();
+}
+function friendlyError(e){
+  if(e.code==="PERMISSION_DENIED"||e.status===403||e.status===401)
+    return "原因：Firestoreのセキュリティルールに拒否されました。対処：①「設定・データ」からログインする ②FirebaseコンソールのFirestore「ルール」が、ログイン済みユーザーに equipment コレクションの読み書きを許可しているか確認してください。";
+  if(e.code==="NOT_FOUND"||e.status===404)
+    return "原因：Firestoreデータベースが見つかりません。対処：Firebaseコンソールで「構築 → Firestore Database」からデータベースを作成してください（未作成のプロジェクトではこのエラーになります）。プロジェクトIDが合っているかも確認してください。";
+  if(e.code==="FAILED_PRECONDITION")
+    return "原因：Firestoreの準備が完了していない可能性があります。対処：データベース作成直後は数分待ってから再試行してください。";
+  if(e instanceof TypeError)
+    return "原因：ネットワークに接続できませんでした。対処：インターネット接続を確認して再試行してください。";
+  return (e.message||String(e))+"（FirebaseコンソールでFirestoreの作成状況とルールを確認してください）";
+}
+</script>
+
+<script>
+"use strict";
+/* ---------- connection UI ---------- */
+function setConn(state,text){
+  const b=$("#connBadge");
+  b.className="conn"+(state==="ok"?" ok":state==="err"?" err":"");
+  $("#connText").textContent=text;
+}
+function renderConnInfo(){
+  const el=$("#connInfo");
+  if(mode==="demo"){
+    el.innerHTML=`<span class="badge warn">デモ表示中</span> 変更は保存されません。Firestore設定を入れると実データで使えます。`;
+  }else if(mode==="firestore"){
+    el.innerHTML=`プロジェクト <code class="inline">${escapeHtml(runtimeConfig.projectId)}</code> ／ コレクション <code class="inline">${escapeHtml(appSettings.collection)}</code>`+
+      (loginEmail?` ／ ログイン中：${escapeHtml(loginEmail)}`:" ／ 未ログイン");
+  }else{
+    el.textContent="未接続（firebaseConfigが未入力です）";
+  }
+  $("#loginState").textContent=loginEmail?`ログイン中：${loginEmail}`:"";
+  $("#logoutBtn").hidden=!loginEmail;
+  $("#collectionName").textContent=appSettings.collection;
+  $("#qrPayloadExample").textContent=qrPayload(items[0]||{id:"ANK-002",labelGen:2});
+}
+function showSetup(show){
+  $("#setupView").hidden=!show;
+  $$("main .view").forEach(v=>v.style.display=show?"none":"");
+  if(!show) switchView(currentView);
+}
+let currentView="ledger";
+function switchView(name){
+  currentView=name;
+  $$("nav.tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.view===name?"true":"false"));
+  $$("main .view").forEach(v=>v.classList.toggle("active",v.id==="view-"+name));
+  if(name==="labels") renderLabels();
+  if(name==="settings") renderConnInfo();
+}
+
+/* ---------- ledger ---------- */
+const QUICK_DEFS=[
+  ["unformatted","SD未フォーマット"],["uninserted","未挿入のSD"],
+  ["loaned","貸出中"],["tagged","位置情報タグ付き"]
+];
+function renderQuick(){
+  $("#quickFilters").innerHTML=QUICK_DEFS.map(([k,label])=>
+    `<button class="toggle" data-quick="${k}" aria-pressed="${quickState[k]}"><span class="sw">✓</span>${label}</button>`).join("");
+  $$("#quickFilters [data-quick]").forEach(b=>b.addEventListener("click",()=>{
+    quickState[b.dataset.quick]=!quickState[b.dataset.quick]; renderLedger();
+  }));
+}
+function itemBadges(it){
+  const b=[];
+  if(it.loan) b.push(`<span class="badge warn">貸出中：${escapeHtml(it.loan.borrower)}</span>`);
+  if(isMedia(it)&&!lastFormat(it)) b.push(`<span class="badge danger">未フォーマット</span>`);
+  if(isMedia(it)&&!it.insertedIn) b.push(`<span class="badge">未挿入</span>`);
+  if(it.tagAttached) b.push(`<span class="badge ok">タグ${it.tagName?"："+escapeHtml(it.tagName):"付き"}</span>`);
+  if(it.status&&it.status!=="保管中") b.push(`<span class="badge">${escapeHtml(it.status)}</span>`);
+  return b.join("");
+}
+function itemMeta(it){
+  const m=[];
+  if(it.category) m.push(escapeHtml(it.category));
+  if(it.insertedIn) m.push(`挿入先：${escapeHtml(it.insertedIn)}`);
+  else if(it.location) m.push(`場所：${escapeHtml(it.location)}`);
+  else if(!isMedia(it)) m.push("場所未登録");
+  if(isMedia(it)&&lastFormat(it)) m.push(`フォーマット：${fmtDate(lastFormat(it))}`);
+  if(it.spec) m.push(escapeHtml(it.spec));
+  return m.map(x=>`<span>${x}</span>`).join("");
+}
+function filteredItems(){
+  const q=$("#searchInput").value.trim().toLowerCase();
+  const cat=$("#categoryFilter").value, loc=$("#locationFilter").value;
+  return items.filter(it=>{
+    if(cat&&it.category!==cat) return false;
+    if(loc&&it.location!==loc&&it.insertedIn!==loc) return false;
+    if(quickState.unformatted&&!(isMedia(it)&&!lastFormat(it))) return false;
+    if(quickState.uninserted&&!(isMedia(it)&&!it.insertedIn)) return false;
+    if(quickState.loaned&&!it.loan) return false;
+    if(quickState.tagged&&!it.tagAttached) return false;
+    if(q){
+      const hay=[it.id,it.name,it.category,it.spec,it.location,it.insertedIn,it.tagName,it.memo,
+        it.loan?.borrower||""].join(" ").toLowerCase();
+      if(!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+function renderStats(){
+  if(loadState==="error"){
+    $("#stats").innerHTML=["登録機材","SD未フォーマット","貸出中","場所・挿入先なし"]
+      .map(l=>`<div class="stat"><div class="num">—</div><div class="lbl">${l}</div></div>`).join("");
+    return;
+  }
+  const unformatted=items.filter(it=>isMedia(it)&&!lastFormat(it)).length;
+  const loaned=items.filter(it=>it.loan).length;
+  const noPlace=items.filter(it=>!it.location&&!it.insertedIn).length;
+  $("#stats").innerHTML=`
+    <div class="stat"><div class="num">${items.length}</div><div class="lbl">登録機材</div></div>
+    <div class="stat ${unformatted?"alert":""}"><div class="num">${unformatted}</div><div class="lbl">SD未フォーマット</div></div>
+    <div class="stat"><div class="num">${loaned}</div><div class="lbl">貸出中</div></div>
+    <div class="stat"><div class="num">${noPlace}</div><div class="lbl">場所・挿入先なし</div></div>`;
+}
+function renderFilterOptions(){
+  const catSel=$("#categoryFilter"), locSel=$("#locationFilter");
+  const catVal=catSel.value, locVal=locSel.value;
+  const cats=[...new Set(items.map(i=>i.category).filter(Boolean))].sort();
+  const locs=[...new Set(items.flatMap(i=>[i.location,i.insertedIn]).filter(Boolean))].sort();
+  catSel.innerHTML=`<option value="">すべてのカテゴリ</option>`+cats.map(c=>`<option ${c===catVal?"selected":""}>${escapeHtml(c)}</option>`).join("");
+  locSel.innerHTML=`<option value="">すべての場所</option>`+locs.map(c=>`<option ${c===locVal?"selected":""}>${escapeHtml(c)}</option>`).join("");
+}
+function renderLedgerBanner(){
+  if(loadState==="error"&&mode==="firestore") return; // 接続エラーの案内を保持
+  const el=$("#ledgerBanner");
+  if(mode==="demo"){
+    el.innerHTML=`<div class="banner warn"><div class="grow"><strong>デモ表示中</strong>：変更は保存されません。</div>
+      <button class="btn small" id="exitDemoBtn">デモを終了</button></div>`;
+    $("#exitDemoBtn").addEventListener("click",()=>{
+      if(configReady(runtimeConfig)){ connectFirestore(); }
+      else{ mode="setup"; items=[]; setConn("","未接続"); showSetup(true); renderAll(); }
+    });
+  }else if(mode==="firestore"&&loadState==="ok"&&items.length===0){
+    el.innerHTML=`<div class="banner ok"><div class="grow"><strong>台帳はまだ空です。</strong>初期データ（ANK-001〜003）を投入できます。</div>
+      <button class="btn primary small" id="seedBannerBtn">初期データを投入</button></div>`;
+    $("#seedBannerBtn").addEventListener("click",seedInitial);
+  }else el.innerHTML="";
+}
+function renderLedger(){
+  renderStats(); renderFilterOptions(); renderQuick(); renderLedgerBanner();
+  const list=filteredItems();
+  const el=$("#itemList");
+  $("#addBtn").disabled=loadState==="error";
+  if(loadState==="error"){
+    el.innerHTML=`<div class="card empty">Firestoreからデータを取得できていないため、台帳を表示できません。<br>データが消えたわけではありません。上の対処を確認して再試行してください。</div>`;
+    return;
+  }
+  if(!items.length){
+    el.innerHTML=`<div class="card empty">機材がまだ登録されていません。<br>「＋ 機材を登録」から追加してください。</div>`;
+    return;
+  }
+  if(!list.length){
+    el.innerHTML=`<div class="card empty">条件に合う機材がありません。</div>`;
+    return;
+  }
+  el.innerHTML=list.map(it=>`
+    <article class="item" data-open="${escapeHtml(it.id)}" tabindex="0" role="button" aria-label="${escapeHtml(it.id)} ${escapeHtml(it.name)} の詳細">
+      <div class="qr-thumb">${qrSvg(qrPayload(it))}</div>
+      <div class="main">
+        <div class="idline"><span class="id mono">${escapeHtml(it.id)}</span>${itemBadges(it)}</div>
+        <div class="name">${escapeHtml(it.name)}</div>
+        <div class="meta">${itemMeta(it)}</div>
+      </div>
+      <div class="acts">
+        ${isMedia(it)?`<button class="btn small" data-format="${escapeHtml(it.id)}">フォーマット済みにする</button>`:""}
+        <button class="btn small" data-label="${escapeHtml(it.id)}">ラベル印刷</button>
+      </div>
+    </article>`).join("");
+  el.querySelectorAll("[data-open]").forEach(card=>{
+    card.addEventListener("click",e=>{
+      if(e.target.closest("button")) return;
+      openDetail(card.dataset.open);
+    });
+    card.addEventListener("keydown",e=>{
+      if(e.key==="Enter"&&e.target===card) openDetail(card.dataset.open);
+    });
+  });
+  el.querySelectorAll("[data-format]").forEach(b=>b.addEventListener("click",()=>quickFormat(b.dataset.format)));
+  el.querySelectorAll("[data-label]").forEach(b=>b.addEventListener("click",()=>{
+    selectedLabels.clear(); selectedLabels.add(b.dataset.label); switchView("labels");
+  }));
+}
+async function quickFormat(id){
+  const it=items.find(x=>x.id===id); if(!it) return;
+  const copy=normalizeItem(JSON.parse(JSON.stringify(it)));
+  copy.formatHistory.push({date:todayStr(),note:"フォーマット済み"});
+  try{
+    await persistItem(copy); renderAll();
+    toast(`${id} を今日フォーマット済みに記録しました`);
+    openDetail(id,"フォーマットを記録しました。ラベルを貼り替える場合は下の「ラベルを再発行して印刷」からどうぞ。");
+  }catch(e){ toast(friendlyError(e)); }
+}
+function renderAll(){ renderLedger(); renderConnInfo(); if(currentView==="labels") renderLabels(); }
+</script>
+
+<script>
+"use strict";
+/* ---------- detail drawer ---------- */
+function openDetail(id,notice=""){
+  const it=items.find(x=>x.id===id); if(!it) return;
+  detailId=id; detailNotice=notice;
+  renderDetail(it);
+  $("#overlay").classList.add("open");
+  $("#drawer").classList.add("open");
+}
+function closeDetail(){
+  detailId=null;
+  $("#overlay").classList.remove("open");
+  $("#drawer").classList.remove("open");
+}
+function histList(rows,render){
+  if(!rows?.length) return `<p class="small muted" style="margin:4px 0">記録なし</p>`;
+  return `<ul class="hist">${[...rows].reverse().map(render).join("")}</ul>`;
+}
+function renderDetail(it){
+  const media=isMedia(it);
+  $("#drawer").innerHTML=`
+  <div class="drawer-head">
+    <div class="grow">
+      <div class="mono" style="font-weight:800;color:var(--muted);font-size:13px">${escapeHtml(it.id)}</div>
+      <h2>${escapeHtml(it.name)}</h2>
+      <div class="flex" style="margin-top:5px">${itemBadges(it)}</div>
+    </div>
+    <button class="icon-btn" id="drawerClose" aria-label="閉じる">✕</button>
+  </div>
+  ${detailNotice?`<div class="banner ok" style="margin-top:10px"><div class="grow">${escapeHtml(detailNotice)}</div></div>`:""}
+
+  <div class="section" style="border-top:0;margin-top:6px;padding-top:6px">
+    <label class="field"><span>機材名</span><input type="text" id="d-name" value="${escapeHtml(it.name)}"></label>
+    <div class="grid2">
+      <label class="field"><span>カテゴリ</span>
+        <input type="text" id="d-category" list="catList" value="${escapeHtml(it.category)}">
+        <datalist id="catList">${CATEGORIES.map(c=>`<option value="${c}">`).join("")}</datalist></label>
+      <label class="field"><span>状態</span>
+        <select id="d-status">${["保管中","使用中","修理中","貸出中","廃棄"].map(s=>`<option ${s===it.status?"selected":""}>${s}</option>`).join("")}</select></label>
+    </div>
+    <label class="field"><span>スペック・型番</span><input type="text" id="d-spec" value="${escapeHtml(it.spec)}" placeholder="例：64GB SDXC A2 V30 クラス10 U3"></label>
+    <div class="grid2">
+      <label class="field"><span>保管場所（どこにあるか）</span>
+        <input type="text" id="d-location" value="${escapeHtml(it.location)}" placeholder="例：事務所 机の引き出し"></label>
+      <label class="field"><span>挿入先（どこに刺してるか）</span>
+        <input type="text" id="d-inserted" value="${escapeHtml(it.insertedIn)}" placeholder="空欄＝どこにも刺してない"></label>
+    </div>
+    <div class="flex" style="margin-bottom:12px">
+      <button class="toggle" id="d-tag" aria-pressed="${it.tagAttached}"><span class="sw">✓</span>位置情報タグを付けている</button>
+    </div>
+    <label class="field"><span>タグの名前・種類</span>
+      <input type="text" id="d-tagname" value="${escapeHtml(it.tagName)}" placeholder="例：AirTag「ドローンケース」"></label>
+    <label class="field"><span>メモ</span><textarea id="d-memo">${escapeHtml(it.memo)}</textarea></label>
+    <div class="flex">
+      <button class="btn primary" id="d-save">保存する</button>
+      <button class="btn danger" id="d-delete">削除</button>
+      <span class="small muted">登録 ${fmtDate(it.createdAt)}／更新 ${fmtDate(it.updatedAt)}</span>
+    </div>
+  </div>
+
+  ${media?`
+  <div class="section">
+    <h3>フォーマット記録</h3>
+    <p class="small" style="margin:0 0 8px">最終フォーマット：<strong>${lastFormat(it)?fmtDate(lastFormat(it)):"未フォーマット"}</strong></p>
+    <div class="grid2">
+      <label class="field"><span>日付</span><input type="date" id="d-fmtdate" value="${todayStr()}"></label>
+      <label class="field"><span>メモ</span><input type="text" id="d-fmtnote" placeholder="例：撮影前フォーマット"></label>
+    </div>
+    <button class="btn navy" id="d-format">この日付でフォーマット済みにする</button>
+    ${histList(it.formatHistory,h=>`<li><span class="mono">${fmtDate(h.date)}</span><span>${escapeHtml(h.note||"")}</span></li>`)}
+  </div>`:""}
+
+  <div class="section">
+    <h3>QRラベル（第${it.labelGen}世代）</h3>
+    <div class="flex" style="align-items:flex-start">
+      <div class="qr-big">${qrSvg(qrPayload(it))}</div>
+      <div style="flex:1;min-width:190px">
+        <p class="small" style="margin:0 0 4px">QRの中身：<code class="inline mono">${escapeHtml(qrPayload(it))}</code></p>
+        <p class="small muted" style="margin:0 0 12px">貼り替え時は再発行すると世代が進み（${escapeHtml(it.id)}#${it.labelGen+1}）、古いラベルと区別できます。</p>
+        <div class="flex">
+          <button class="btn" id="d-print">このラベルを印刷</button>
+          <button class="btn primary" id="d-reissue">ラベルを再発行して印刷</button>
+        </div>
+      </div>
+    </div>
+    ${histList(it.labelHistory,h=>`<li><span>第${h.gen}世代</span><span class="mono">${fmtDate(h.date)}</span><span>${escapeHtml(h.note||"")}</span></li>`)}
+  </div>
+
+  <div class="section">
+    <h3>貸出（おまけ）</h3>
+    ${it.loan?`
+      <p class="small" style="margin:0 0 10px"><strong>${escapeHtml(it.loan.borrower)}</strong> に貸出中
+        （${fmtDate(it.loan.lentDate)}〜${it.loan.dueDate?"返却予定 "+fmtDate(it.loan.dueDate):"期限なし"}）</p>
+      <button class="btn navy" id="d-return">返却された</button>
+    `:`
+      <div class="grid2">
+        <label class="field"><span>貸出先</span><input type="text" id="d-borrower" placeholder="例：○○さん"></label>
+        <label class="field"><span>返却予定日</span><input type="date" id="d-due"></label>
+      </div>
+      <button class="btn" id="d-lend">貸し出す</button>
+    `}
+    ${histList(it.loanHistory,h=>`<li><span>${escapeHtml(h.borrower)}</span><span class="mono">${fmtDate(h.lentDate)} → ${fmtDate(h.returnedDate)}</span></li>`)}
+  </div>`;
+
+  $("#drawerClose").addEventListener("click",closeDetail);
+  const tagBtn=$("#d-tag");
+  tagBtn.addEventListener("click",()=>tagBtn.setAttribute("aria-pressed",tagBtn.getAttribute("aria-pressed")!=="true"));
+  $("#d-save").addEventListener("click",()=>saveDetail(it));
+  $("#d-delete").addEventListener("click",()=>{
+    confirmModal(`${it.id}「${it.name}」を削除しますか？この操作は戻せません。`,async()=>{
+      try{ await removeItem(it.id); closeDetail(); renderAll(); toast(`${it.id} を削除しました`); }
+      catch(e){ toast(friendlyError(e)); }
+    });
+  });
+  const fmtBtn=$("#d-format");
+  if(fmtBtn) fmtBtn.addEventListener("click",async()=>{
+    const date=$("#d-fmtdate").value||todayStr();
+    const copy=readDetailForm(it);
+    copy.formatHistory.push({date,note:$("#d-fmtnote").value.trim()||"フォーマット済み"});
+    try{
+      await persistItem(copy); renderAll();
+      openDetail(it.id,"フォーマットを記録しました。貼り替え用ラベルは「ラベルを再発行して印刷」からどうぞ。");
+      toast("フォーマットを記録しました");
+    }catch(e){ toast(friendlyError(e)); }
+  });
+  $("#d-print").addEventListener("click",()=>{
+    selectedLabels.clear(); selectedLabels.add(it.id); closeDetail(); switchView("labels");
+  });
+  $("#d-reissue").addEventListener("click",async()=>{
+    const copy=readDetailForm(it);
+    copy.labelGen=(copy.labelGen||1)+1;
+    copy.labelHistory.push({gen:copy.labelGen,date:todayStr(),note:"再発行（貼り替え）"});
+    try{
+      await persistItem(copy); renderAll();
+      selectedLabels.clear(); selectedLabels.add(it.id);
+      closeDetail(); switchView("labels");
+      toast(`${it.id} のラベルを第${copy.labelGen}世代で再発行しました`);
+    }catch(e){ toast(friendlyError(e)); }
+  });
+  const lendBtn=$("#d-lend");
+  if(lendBtn) lendBtn.addEventListener("click",async()=>{
+    const borrower=$("#d-borrower").value.trim();
+    if(!borrower){ toast("貸出先を入力してください"); return; }
+    const copy=readDetailForm(it);
+    copy.loan={borrower,lentDate:todayStr(),dueDate:$("#d-due").value||""};
+    try{ await persistItem(copy); renderAll(); openDetail(it.id); toast(`${borrower} への貸出を記録しました`); }
+    catch(e){ toast(friendlyError(e)); }
+  });
+  const retBtn=$("#d-return");
+  if(retBtn) retBtn.addEventListener("click",async()=>{
+    const copy=readDetailForm(it);
+    if(copy.loan) copy.loanHistory.push({...copy.loan,returnedDate:todayStr()});
+    copy.loan=null;
+    try{ await persistItem(copy); renderAll(); openDetail(it.id); toast("返却を記録しました"); }
+    catch(e){ toast(friendlyError(e)); }
+  });
+}
+function readDetailForm(it){
+  const copy=normalizeItem(JSON.parse(JSON.stringify(it)));
+  copy.name=$("#d-name").value.trim()||copy.name;
+  copy.category=$("#d-category").value.trim()||"その他";
+  copy.status=$("#d-status").value;
+  copy.spec=$("#d-spec").value.trim();
+  copy.location=$("#d-location").value.trim();
+  copy.insertedIn=$("#d-inserted").value.trim();
+  copy.tagAttached=$("#d-tag").getAttribute("aria-pressed")==="true";
+  copy.tagName=$("#d-tagname").value.trim();
+  copy.memo=$("#d-memo").value.trim();
+  return copy;
+}
+async function saveDetail(it){
+  const copy=readDetailForm(it);
+  const insertedChanged=copy.insertedIn!==it.insertedIn;
+  try{
+    await persistItem(copy); renderAll();
+    openDetail(it.id, insertedChanged&&isMedia(copy)
+      ?"挿入先を変更しました。ラベルの印字も変える場合は「ラベルを再発行して印刷」からどうぞ。":"");
+    toast("保存しました");
+  }catch(e){ toast(friendlyError(e)); }
+}
+
+/* ---------- modal helpers ---------- */
+function openModal(html){ $("#modalBox").innerHTML=html; $("#modal").classList.add("open"); }
+function closeModal(){ $("#modal").classList.remove("open"); }
+function confirmModal(message,onOk){
+  openModal(`<h2>確認</h2><p>${escapeHtml(message)}</p>
+    <div class="flex" style="justify-content:flex-end">
+      <button class="btn" id="m-cancel">キャンセル</button>
+      <button class="btn danger" id="m-ok">実行する</button>
+    </div>`);
+  $("#m-cancel").addEventListener("click",closeModal);
+  $("#m-ok").addEventListener("click",async()=>{ closeModal(); await onOk(); });
+}
+
+/* ---------- add / bulk ---------- */
+function openAddModal(){
+  const firstId=nextId();
+  openModal(`
+  <h2>機材を登録</h2>
+  <div class="toggle-row" style="margin-bottom:14px">
+    <button class="toggle" id="addModeSingle" aria-pressed="true"><span class="sw">✓</span>1台ずつ</button>
+    <button class="toggle" id="addModeBulk" aria-pressed="false"><span class="sw">✓</span>連番で一括</button>
+  </div>
+  <div id="addSingle">
+    <p class="small muted" style="margin-top:0">管理番号は <strong class="mono">${firstId}</strong> になります。</p>
+    <label class="field"><span>機材名 *</span><input type="text" id="a-name" placeholder="例：Amazonベーシック SDXC 64GB"></label>
+    <div class="grid2">
+      <label class="field"><span>カテゴリ</span><input type="text" id="a-category" list="catList2" value="SDカード">
+        <datalist id="catList2">${CATEGORIES.map(c=>`<option value="${c}">`).join("")}</datalist></label>
+      <label class="field"><span>スペック・型番</span><input type="text" id="a-spec"></label>
+      <label class="field"><span>保管場所</span><input type="text" id="a-location"></label>
+      <label class="field"><span>挿入先</span><input type="text" id="a-inserted" placeholder="空欄＝どこにも刺してない"></label>
+    </div>
+    <div class="flex" style="margin-bottom:6px">
+      <button class="toggle" id="a-formatted" aria-pressed="false"><span class="sw">✓</span>今日フォーマット済み（SD用）</button>
+      <button class="toggle" id="a-tag" aria-pressed="false"><span class="sw">✓</span>位置情報タグ付き</button>
+    </div>
+  </div>
+  <div id="addBulk" hidden>
+    <p class="small muted" style="margin-top:0">同じ機材を連番でまとめて登録します（<span class="mono">${firstId}</span> から）。</p>
+    <label class="field"><span>機材名 *（{n} と書くと連番が入ります）</span>
+      <input type="text" id="b-name" placeholder="例：SDカード 64GB"></label>
+    <div class="grid2">
+      <label class="field"><span>台数</span><input type="number" id="b-count" value="5" min="1" max="200"></label>
+      <label class="field"><span>カテゴリ</span><input type="text" id="b-category" list="catList2" value="SDカード"></label>
+      <label class="field"><span>スペック・型番</span><input type="text" id="b-spec"></label>
+      <label class="field"><span>保管場所</span><input type="text" id="b-location"></label>
+    </div>
+  </div>
+  <div class="flex" style="justify-content:flex-end;margin-top:14px">
+    <button class="btn" id="a-cancel">キャンセル</button>
+    <button class="btn primary" id="a-submit">登録する</button>
+  </div>`);
+  let bulk=false;
+  const setMode=b=>{
+    bulk=b;
+    $("#addModeSingle").setAttribute("aria-pressed",String(!b));
+    $("#addModeBulk").setAttribute("aria-pressed",String(b));
+    $("#addSingle").hidden=b; $("#addBulk").hidden=!b;
+  };
+  $("#addModeSingle").addEventListener("click",()=>setMode(false));
+  $("#addModeBulk").addEventListener("click",()=>setMode(true));
+  for(const id of ["#a-formatted","#a-tag"]){
+    const b=$(id); b.addEventListener("click",()=>b.setAttribute("aria-pressed",b.getAttribute("aria-pressed")!=="true"));
+  }
+  $("#a-cancel").addEventListener("click",closeModal);
+  $("#a-submit").addEventListener("click",async()=>{
+    const btn=$("#a-submit"); btn.disabled=true;
+    try{
+      if(!bulk){
+        const name=$("#a-name").value.trim();
+        if(!name){ toast("機材名を入力してください"); btn.disabled=false; return; }
+        const it=normalizeItem({
+          id:nextId(),name,category:$("#a-category").value.trim()||"その他",
+          spec:$("#a-spec").value.trim(),location:$("#a-location").value.trim(),
+          insertedIn:$("#a-inserted").value.trim(),
+          tagAttached:$("#a-tag").getAttribute("aria-pressed")==="true",
+          formatHistory:$("#a-formatted").getAttribute("aria-pressed")==="true"
+            ?[{date:todayStr(),note:"フォーマット済み"}]:[],
+          labelHistory:[{gen:1,date:todayStr(),note:"新規登録"}],
+          createdAt:todayStr(),updatedAt:todayStr()
+        });
+        await persistItem(it);
+        closeModal(); renderAll(); openDetail(it.id);
+        toast(`${it.id} を登録しました`);
+      }else{
+        const name=$("#b-name").value.trim();
+        const count=Math.min(200,Math.max(1,parseInt($("#b-count").value)||0));
+        if(!name){ toast("機材名を入力してください"); btn.disabled=false; return; }
+        const created=[];
+        for(let i=0;i<count;i++){
+          const it=normalizeItem({
+            id:nextId(),name:name.replaceAll("{n}",String(i+1)),
+            category:$("#b-category").value.trim()||"その他",
+            spec:$("#b-spec").value.trim(),location:$("#b-location").value.trim(),
+            labelHistory:[{gen:1,date:todayStr(),note:"一括登録"}],
+            createdAt:todayStr(),updatedAt:todayStr()
+          });
+          await persistItem(it); created.push(it.id);
+        }
+        closeModal(); renderAll();
+        toast(`${created[0]}〜${created.at(-1)} の${count}台を登録しました`);
+      }
+    }catch(e){ toast(friendlyError(e)); btn.disabled=false; }
+  });
+  setTimeout(()=>$("#a-name")?.focus(),60);
+}
+</script>
+
+<script>
+"use strict";
+/* ---------- label printing (エーワン L44A-30) ---------- */
+const SHEET={cols:4,rows:11,labelW:48.3,labelH:25.4,marginX:8.4,marginY:8.8,pageW:210,pageH:297};
+const LABEL_OPT_DEFS=[
+  ["name","機材名"],["category","カテゴリ"],["location","保管場所"],["gen","世代表示"]
+];
+const LABEL_MODE_DEFS=[
+  ["format","フォーマット日（SD）"],["inserted","挿入先"]
+];
+const LABEL_MODE_CHOICES=[["print","印字"],["hand","手書き欄"],["off","なし"]];
+function labelTableHtml(it){
+  /* SDカード用：フォーマット日・挿入先を表で出す。handは罫線付きの空欄 */
+  const rows=[];
+  if(labelMode.format!=="off"){
+    rows.push(`<div class="th">FMT</div>`+(labelMode.format==="hand"
+      ?`<div class="td"><span class="hw-date"><i class="y"></i>/<i class="m"></i>/<i class="d"></i></span></div>`
+      :`<div class="td mono">${lastFormat(it)?fmtDate(lastFormat(it)):"未FMT"}</div>`));
+  }
+  if(labelMode.inserted!=="off"){
+    rows.push(`<div class="th">挿入</div>`+(labelMode.inserted==="hand"
+      ?`<div class="td"><span class="hw-line"></span></div>`
+      :`<div class="td">${escapeHtml(it.insertedIn||"未挿入")}</div>`));
+  }
+  return rows.length?`<div class="ltable rows-${rows.length}">${rows.join("")}</div>`:"";
+}
+function labelInnerHtml(it){
+  const media=isMedia(it);
+  const table=media?labelTableHtml(it):"";
+  const meta=[];
+  if(labelOpts.category&&it.category) meta.push(it.category);
+  if(!media&&labelMode.inserted==="print"&&it.insertedIn) meta.push(`挿入：${it.insertedIn}`);
+  if(labelOpts.location&&it.location) meta.push(it.location);
+  /* 表があるときは1片（25.4mm高）に収めるため、補足行は出さない */
+  const metaHtml=table?"":meta.filter(Boolean).slice(0,2)
+    .map(m=>`<div class="lmeta">${escapeHtml(m)}</div>`).join("");
+  return `<div class="lqr">${qrSvg(qrPayload(it))}</div>
+    <div class="ltx">
+      <div class="lid">${escapeHtml(it.id)}${labelOpts.gen?`<span class="lgen"> #${it.labelGen}</span>`:""}</div>
+      ${labelOpts.name?`<div class="lname">${escapeHtml(it.name)}</div>`:""}
+      ${table}
+      ${metaHtml}
+    </div>`;
+}
+function labelQueue(){
+  const copies=Math.min(44,Math.max(1,parseInt($("#copies").value)||1));
+  const queue=[];
+  for(const it of items) if(selectedLabels.has(it.id))
+    for(let i=0;i<copies;i++) queue.push(it);
+  return queue;
+}
+function sheetPages(){
+  const queue=labelQueue();
+  const start=Math.min(44,Math.max(1,parseInt($("#startPos").value)||1))-1;
+  const per=SHEET.cols*SHEET.rows;
+  const pages=[];
+  let idx=0, first=true;
+  while(idx<queue.length||first){
+    const page=new Array(per).fill(null);
+    let slot=first?start:0;
+    while(slot<per&&idx<queue.length) page[slot++]=queue[idx++];
+    pages.push(page);
+    first=false;
+    if(idx>=queue.length) break;
+  }
+  return pages;
+}
+function renderLabels(){
+  // 選択リスト
+  $("#selList").innerHTML=items.length?items.map(it=>`
+    <button class="sel-item" data-sel="${escapeHtml(it.id)}" aria-pressed="${selectedLabels.has(it.id)}">
+      <span class="box">✓</span>
+      <span class="nm"><span class="mono" style="font-weight:800">${escapeHtml(it.id)}</span> ${escapeHtml(it.name)}</span>
+      ${isMedia(it)&&!lastFormat(it)?`<span class="badge danger">未FMT</span>`:""}
+    </button>`).join("")
+    :`<p class="small muted">機材が登録されていません。</p>`;
+  $$("#selList [data-sel]").forEach(b=>b.addEventListener("click",()=>{
+    const id=b.dataset.sel;
+    selectedLabels.has(id)?selectedLabels.delete(id):selectedLabels.add(id);
+    renderLabels();
+  }));
+  $("#selCount").textContent=`${selectedLabels.size}台選択中`;
+  // 印字項目トグル
+  $("#labelOptions").innerHTML=LABEL_OPT_DEFS.map(([k,label])=>
+    `<button class="toggle" data-opt="${k}" aria-pressed="${labelOpts[k]}"><span class="sw">✓</span>${label}</button>`).join("");
+  $$("#labelOptions [data-opt]").forEach(b=>b.addEventListener("click",()=>{
+    labelOpts[b.dataset.opt]=!labelOpts[b.dataset.opt]; renderLabels();
+  }));
+  // フォーマット日・挿入先：印字／手書き欄／なし
+  $("#labelModes").innerHTML=LABEL_MODE_DEFS.map(([k,label])=>`
+    <div class="mode-row"><span class="mode-lbl">${label}</span>
+      <span class="seg" role="group" aria-label="${label}の出し方">
+        ${LABEL_MODE_CHOICES.map(([v,text])=>
+          `<button data-mode="${k}:${v}" aria-pressed="${labelMode[k]===v}">${text}</button>`).join("")}
+      </span></div>`).join("");
+  $$("#labelModes [data-mode]").forEach(b=>b.addEventListener("click",()=>{
+    const [k,v]=b.dataset.mode.split(":");
+    labelMode[k]=v; renderLabels();
+  }));
+  renderLabelZoom();
+  renderSheetPreview();
+  buildPrintArea();
+}
+function slotPos(slot,ox,oy){
+  const col=slot%SHEET.cols,row=Math.floor(slot/SHEET.cols);
+  return {x:SHEET.marginX+ox+col*SHEET.labelW, y:SHEET.marginY+oy+row*SHEET.labelH};
+}
+function renderLabelZoom(){
+  const first=items.find(it=>selectedLabels.has(it.id));
+  $("#labelZoom").innerHTML=`
+    <p class="zoom-cap">1片の拡大プレビュー（実寸 48.3×25.4mm${first?"／"+escapeHtml(first.id):""}）</p>
+    <div class="zoom-box">${first
+      ?`<div class="label">${labelInnerHtml(first)}</div>`
+      :`<div class="zoom-empty">印刷する機材を選ぶと、ここに1片が拡大表示されます</div>`}</div>`;
+}
+function renderSheetPreview(){
+  const ox=parseFloat($("#offsetX").value)||0, oy=parseFloat($("#offsetY").value)||0;
+  const pages=sheetPages();
+  $("#sheetPreview").innerHTML=pages.map((page,pi)=>`
+    <div class="sheet" aria-label="ラベルシートプレビュー ${pi+1}枚目">
+      ${page.map((it,slot)=>{
+        const {x,y}=slotPos(slot,ox,oy);
+        const style=`left:${x/SHEET.pageW*100}%;top:${y/SHEET.pageH*100}%;width:${SHEET.labelW/SHEET.pageW*100}%;height:${SHEET.labelH/SHEET.pageH*100}%`;
+        return it
+          ?`<div class="label" style="${style}">${labelInnerHtml(it)}</div>`
+          :`<div class="slot" style="${style}"><span class="pos">${slot+1}</span></div>`;
+      }).join("")}
+    </div>`).join("");
+}
+function buildPrintArea(){
+  const ox=parseFloat($("#offsetX").value)||0, oy=parseFloat($("#offsetY").value)||0;
+  const pages=sheetPages();
+  $("#printArea").innerHTML=pages.map(page=>`
+    <div class="print-sheet">
+      ${page.map((it,slot)=>{
+        if(!it) return "";
+        const {x,y}=slotPos(slot,ox,oy);
+        return `<div class="label" style="left:${x}mm;top:${y}mm;width:${SHEET.labelW}mm;height:${SHEET.labelH}mm">${labelInnerHtml(it)}</div>`;
+      }).join("")}
+    </div>`).join("");
+}
+
+/* ---------- seed / export / import ---------- */
+async function seedInitial(){
+  const existing=new Set(items.map(i=>i.id));
+  const targets=seedItems().filter(it=>!existing.has(it.id));
+  if(!targets.length){ toast("初期データはすでに登録済みです"); return; }
+  try{
+    for(const it of targets) await persistItem(it);
+    renderAll();
+    toast(`初期データ${targets.length}件を投入しました`);
+  }catch(e){ toast(friendlyError(e)); }
+}
+function exportJson(){
+  const data={app:"equipment-ledger",version:1,exportedAt:new Date().toISOString(),items};
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download=`equipment-${todayStr().replaceAll("-","")}.json`;
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  toast("JSONを書き出しました");
+}
+async function importJson(file){
+  let parsed;
+  try{ parsed=JSON.parse(await file.text()); }
+  catch(e){ toast("JSONとして読み取れませんでした"); return; }
+  const list=Array.isArray(parsed)?parsed:parsed.items;
+  if(!Array.isArray(list)||!list.length){ toast("機材データが見つかりませんでした"); return; }
+  const valid=list.filter(x=>x&&typeof x.id==="string"&&/^[A-Za-z0-9_-]+$/.test(x.id)&&x.name);
+  if(!valid.length){ toast("有効な機材データがありませんでした"); return; }
+  confirmModal(`${valid.length}件を読み込みます。同じ管理番号は上書きされます。よろしいですか？`,async()=>{
+    try{
+      for(const raw of valid) await persistItem(normalizeItem(raw));
+      renderAll();
+      toast(`${valid.length}件を読み込みました`);
+    }catch(e){ toast(friendlyError(e)); }
+  });
+}
+
+/* ---------- connect / init ---------- */
+async function connectFirestore(){
+  mode="firestore";
+  setConn("","接続中…");
+  restoreRefresh();
+  try{
+    await loadFromFirestore();
+    loadState="ok";
+    setConn("ok",`Firestore接続中${loginEmail?"（"+loginEmail+"）":""}`);
+    showSetup(false); renderAll();
+    openFromHash();
+    if(items.length===0) toast("台帳は空です。初期データを投入できます");
+  }catch(e){
+    items=[]; loadState="error";
+    setConn("err","接続エラー");
+    showSetup(false); renderAll();
+    $("#ledgerBanner").innerHTML=`<div class="banner err"><div class="grow">
+      <strong>Firestoreに接続できませんでした。</strong><br>${escapeHtml(friendlyError(e))}</div>
+      <button class="btn small navy" id="goLoginBtn">ログインする</button>
+      <button class="btn small" id="retryBtn">再試行</button>
+      <button class="btn small" id="errDemoBtn">デモ表示で画面確認</button></div>`;
+    $("#goLoginBtn").addEventListener("click",()=>switchView("settings"));
+    $("#retryBtn").addEventListener("click",connectFirestore);
+    $("#errDemoBtn").addEventListener("click",enterDemo);
+  }
+}
+function enterDemo(){
+  mode="demo"; loadState="ok"; items=seedItems();
+  selectedLabels.clear(); items.forEach(i=>selectedLabels.add(i.id));
+  setConn("","デモ表示中");
+  showSetup(false); switchView("ledger"); renderAll(); openFromHash();
+}
+function openFromHash(){
+  const m=/(ANK-\d+)/i.exec(location.hash||"");
+  if(!m) return;
+  const it=items.find(x=>x.id.toUpperCase()===m[1].toUpperCase());
+  if(it) openDetail(it.id);
+}
+function parsePastedConfig(text){
+  const grab=key=>{
+    const m=new RegExp(key+`\\s*:\\s*["'\`]([^"'\`]+)["'\`]`).exec(text);
+    return m?m[1]:"";
+  };
+  return {apiKey:grab("apiKey"),authDomain:grab("authDomain"),projectId:grab("projectId"),
+    storageBucket:grab("storageBucket"),messagingSenderId:grab("messagingSenderId"),appId:grab("appId")};
+}
+
+function init(){
+  $$("nav.tabs button").forEach(b=>b.addEventListener("click",()=>{
+    if(mode==="setup"){ toast("まずFirebase設定を入れるか、デモ表示を開いてください"); return; }
+    switchView(b.dataset.view);
+  }));
+  $("#searchInput").addEventListener("input",renderLedger);
+  $("#categoryFilter").addEventListener("change",renderLedger);
+  $("#locationFilter").addEventListener("change",renderLedger);
+  $("#addBtn").addEventListener("click",openAddModal);
+  $("#reloadBtn").addEventListener("click",async()=>{
+    if(mode==="firestore"){ await connectFirestore(); toast("再読み込みしました"); }
+    else renderAll();
+  });
+  $("#overlay").addEventListener("click",closeDetail);
+  $("#modal").addEventListener("click",e=>{ if(e.target.id==="modal") closeModal(); });
+  document.addEventListener("keydown",e=>{
+    if(e.key==="Escape"){ closeDetail(); closeModal(); }
+  });
+  // labels
+  $("#selAllBtn").addEventListener("click",()=>{ items.forEach(i=>selectedLabels.add(i.id)); renderLabels(); });
+  $("#selSdBtn").addEventListener("click",()=>{
+    selectedLabels.clear(); items.filter(isMedia).forEach(i=>selectedLabels.add(i.id)); renderLabels();
+  });
+  $("#selClearBtn").addEventListener("click",()=>{ selectedLabels.clear(); renderLabels(); });
+  for(const id of ["#startPos","#copies","#offsetX","#offsetY"])
+    $(id).addEventListener("input",()=>{ renderSheetPreview(); buildPrintArea(); });
+  $("#printBtn").addEventListener("click",()=>{
+    if(!selectedLabels.size){ toast("印刷する機材を選択してください"); return; }
+    buildPrintArea();
+    toast("印刷ダイアログで倍率100%・余白なしにしてください");
+    setTimeout(()=>window.print(),350);
+  });
+  window.addEventListener("beforeprint",buildPrintArea);
+  // settings
+  $("#loginBtn").addEventListener("click",async()=>{
+    const email=$("#loginEmail").value.trim(), pw=$("#loginPassword").value;
+    if(mode==="demo"){ toast("デモ表示中はログインできません"); return; }
+    if(!configReady(runtimeConfig)){ toast("firebaseConfigが未入力です"); return; }
+    if(!email||!pw){ toast("メールアドレスとパスワードを入力してください"); return; }
+    const btn=$("#loginBtn"); btn.disabled=true;
+    try{
+      await login(email,pw);
+      $("#loginPassword").value="";
+      toast("ログインしました");
+      await connectFirestore();
+      switchView("ledger");
+    }catch(e){ toast(friendlyError(e)); }
+    btn.disabled=false;
+  });
+  $("#logoutBtn").addEventListener("click",async()=>{
+    logout(); toast("ログアウトしました");
+    if(mode==="firestore") await connectFirestore(); else renderConnInfo();
+  });
+  $("#exportBtn").addEventListener("click",exportJson);
+  $("#importBtn").addEventListener("click",()=>$("#importFile").click());
+  $("#importFile").addEventListener("change",e=>{
+    if(e.target.files[0]) importJson(e.target.files[0]);
+    e.target.value="";
+  });
+  $("#seedBtn").addEventListener("click",()=>{
+    if(mode==="setup"){ toast("まずFirestoreに接続してください"); return; }
+    seedInitial();
+  });
+  $("#qrBaseInput").addEventListener("input",e=>{
+    qrBaseOverride=e.target.value.trim()||null;
+    renderAll();
+  });
+  // setup screen
+  $("#demoBtn").addEventListener("click",enterDemo);
+  $("#pasteConnectBtn").addEventListener("click",async()=>{
+    const cfg=parsePastedConfig($("#pasteConfig").value);
+    if(!configReady(cfg)){ toast("apiKeyとprojectIdが読み取れませんでした。貼り付け内容を確認してください"); return; }
+    runtimeConfig=cfg;
+    await connectFirestore();
+  });
+
+  if(configReady(runtimeConfig)){
+    connectFirestore();
+  }else{
+    mode="setup";
+    setConn("","未設定");
+    showSetup(true);
+    renderConnInfo();
+  }
+}
+init();
+</script>
+</body>
+</html>

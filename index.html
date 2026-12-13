@@ -146,6 +146,32 @@ code.inline{background:var(--chip);padding:1px 6px;border-radius:5px;font-family
 ol.steps{margin:6px 0;padding-left:1.35em}
 ol.steps li{margin-bottom:9px}
 
+/* ---------- login ---------- */
+.user-chip{margin-left:auto;display:flex;align-items:center;gap:9px;background:rgba(255,255,255,.13);
+  padding:5px 6px 5px 13px;border-radius:999px;font-size:12.5px;min-height:36px;max-width:100%}
+.user-chip[hidden]{display:none}
+.user-chip .who{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46vw}
+.user-chip button{border:0;background:rgba(255,255,255,.92);color:var(--navy);font-weight:700;
+  border-radius:999px;padding:6px 13px;min-height:30px;font-size:12.5px;white-space:nowrap}
+.conn + .user-chip{margin-left:0}
+.login-wrap{max-width:460px;margin:26px auto 0}
+.login-card{padding:24px 22px}
+.login-card h2{font-size:19px;margin:0 0 6px}
+.btn.google{width:100%;min-height:48px;background:#fff;color:#1f1f1f;border-color:#c9d2da;font-size:15px}
+.btn.google:hover{border-color:#8fa3b3;background:#f8fafc}
+.login-divider{display:flex;align-items:center;gap:12px;margin:18px 0;color:var(--muted);font-size:12.5px;font-weight:700}
+.login-divider::before,.login-divider::after{content:"";flex:1;border-top:1px solid var(--line)}
+.auth-error{background:var(--danger-bg);border-radius:10px;padding:13px 15px;margin-bottom:14px;font-size:13.5px}
+.auth-error[hidden]{display:none}
+.auth-error strong{display:block;margin-bottom:4px}
+.auth-error ol{margin:7px 0 2px;padding-left:1.35em}
+.auth-error li{margin-bottom:5px}
+.auth-error .code-line{font-size:12px;color:var(--muted);margin-top:7px;overflow-wrap:anywhere}
+details.help{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+details.help summary{cursor:pointer;font-weight:700;font-size:13.5px;min-height:32px}
+details.help .small{margin-top:8px}
+@media (max-width:560px){.login-wrap{margin-top:8px}.brand .sub{display:none}}
+
 /* ---------- ledger ---------- */
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
 @media (max-width:700px){.stats{grid-template-columns:repeat(2,1fr)}}
@@ -301,6 +327,10 @@ ol.steps li{margin-bottom:9px}
   .label .ltable .th{background:#eee !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 </style>
+<!-- Firebase Authentication（Google／メールログイン用）。
+     単体HTMLでそのまま動くよう、モジュール版ではなく通常スクリプト版（compat）を使用 -->
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 </head>
 <body>
 
@@ -315,6 +345,10 @@ ol.steps li{margin-bottom:9px}
         <div class="sub">管理番号・QRラベル・保管場所の台帳</div>
       </div>
       <div class="conn" id="connBadge"><span class="dot"></span><span id="connText">未接続</span></div>
+      <div class="user-chip" id="userChip" hidden>
+        <span class="who" id="userName"></span>
+        <button type="button" id="logoutBtnTop">ログアウト</button>
+      </div>
     </div>
     <nav class="tabs" role="tablist">
       <button role="tab" data-view="ledger" aria-selected="true">機材台帳</button>
@@ -325,6 +359,44 @@ ol.steps li{margin-bottom:9px}
 </header>
 
 <main>
+  <!-- ===== login (未ログイン時はここだけ表示) ===== -->
+  <section id="loginView" hidden>
+    <div class="login-wrap">
+      <div class="card login-card">
+        <h2>ログイン</h2>
+        <p class="small muted" style="margin:0 0 16px">台帳はFirestoreのセキュリティルールで「ログインした人だけ読み書き可」になっています。ログインすると機材データが読み込まれます。</p>
+        <div class="auth-error" id="authError" role="alert" hidden></div>
+        <button class="btn google" id="authGoogleBtn" type="button">
+          <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.611 20.083H42V20H24v8h11.303c-1.649 4.657-6.08 8-11.303 8-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138-2.659-.389-3.917z"/><path fill="#FF3D00" d="M6.306 14.691l6.571 4.819C14.655 15.108 18.961 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z"/><path fill="#4CAF50" d="M24 44c5.166 0 9.86-2.156 13.351-5.557l-6.19-5.238C29.211 34.091 26.715 35 24 35c-5.202 0-9.619-3.317-11.283-7.946l-6.522 5.025C9.505 39.556 16.227 44 24 44z"/><path fill="#1976D2" d="M43.611 20.083H42V20H24v8h11.303c-.792 2.237-2.231 4.166-4.087 5.571l6.193 5.236C36.971 39.205 44 34 44 24c0-1.341-.138-2.659-.389-3.917z"/></svg>
+          Googleでログイン
+        </button>
+        <div class="login-divider">またはメールアドレスで</div>
+        <label class="field"><span>メールアドレス</span>
+          <input type="email" id="authEmail" autocomplete="username" placeholder="you@example.com"></label>
+        <label class="field"><span>パスワード</span>
+          <input type="password" id="authPassword" autocomplete="current-password"></label>
+        <button class="btn primary" id="authEmailBtn" type="button" style="width:100%;min-height:48px;font-size:15px">メールでログイン</button>
+        <p class="small muted" style="margin:12px 0 0">ログイン状態はこのブラウザに保持されます。共用端末では使い終わったら右上の「ログアウト」を押してください。</p>
+        <details class="help">
+          <summary>ログインできないとき（初回設定の確認）</summary>
+          <div class="small">
+            <ol class="steps">
+              <li><a href="https://console.firebase.google.com/" target="_blank" rel="noopener">Firebaseコンソール</a>でプロジェクト <code class="inline">test-54a1b</code> を開く</li>
+              <li>左メニュー「構築 → Authentication」→「始める」</li>
+              <li>「ログイン方法」タブで <strong>Google</strong> と <strong>メール／パスワード</strong> を有効化して保存（Googleはサポートメールも選択）</li>
+              <li>メールでログインする場合は「ユーザー」タブで、自分のメールアドレスとパスワードを追加</li>
+              <li>「設定 → 承認済みドメイン」に、このページを置いたドメイン（GitHub Pagesなら <code class="inline">○○.github.io</code>）を追加</li>
+            </ol>
+            <p class="muted" style="margin:0">※ 今のルール（<code class="inline">request.auth != null</code>）では、ログインできた人は誰でも台帳を読み書きできます。自分だけに絞るルール例は、ログイン後の「設定・データ」に載せています。</p>
+          </div>
+        </details>
+      </div>
+      <p style="text-align:center;margin:16px 0 0">
+        <button class="btn small" id="demoBtnLogin" type="button">ログインせず画面だけ確認（デモ・保存されません）</button>
+      </p>
+    </div>
+  </section>
+
   <!-- ===== setup (config missing) ===== -->
   <section id="setupView" hidden>
     <div class="banner warn"><div class="grow">
@@ -336,7 +408,7 @@ ol.steps li{margin-bottom:9px}
       <ol class="steps">
         <li><strong>Firebaseプロジェクトを作成</strong>：<a href="https://console.firebase.google.com/" target="_blank" rel="noopener">Firebaseコンソール</a>で「プロジェクトを追加」。Googleアナリティクスは無効でOKです。</li>
         <li><strong>Firestoreを作成</strong>：左メニュー「構築 → Firestore Database」→「データベースを作成」→ ロケーションは <code class="inline">asia-northeast1</code>（東京）→「本番環境モード」で開始。</li>
-        <li><strong>ログインを有効化（推奨）</strong>：「構築 → Authentication」→「始める」→ ログイン方法で「メール／パスワード」を有効化 → ユーザータブで自分のメールアドレスとパスワードを追加。</li>
+        <li><strong>ログインを有効化（推奨）</strong>：「構築 → Authentication」→「始める」→ ログイン方法で「Google」と「メール／パスワード」を有効化 → メール用にユーザータブで自分のメールアドレスとパスワードを追加し、「設定 → 承認済みドメイン」に公開先ドメインを追加。</li>
         <li><strong>セキュリティルールを設定</strong>：Firestoreの「ルール」タブに下記を貼って公開します（ログインした人だけ読み書き可能）。</li>
       </ol>
       <pre class="code">rules_version = '2';
@@ -428,20 +500,11 @@ service cloud.firestore {
     <div class="card" style="margin-bottom:14px">
       <h2>接続とログイン</h2>
       <div id="connInfo" class="small" style="margin-bottom:12px"></div>
-      <div id="loginForm">
-        <div class="grid2">
-          <label class="field"><span>メールアドレス</span>
-            <input type="email" id="loginEmail" autocomplete="username"></label>
-          <label class="field"><span>パスワード</span>
-            <input type="password" id="loginPassword" autocomplete="current-password"></label>
-        </div>
-        <div class="flex">
-          <button class="btn primary" id="loginBtn">ログイン</button>
-          <button class="btn" id="logoutBtn" hidden>ログアウト</button>
-          <span class="small muted" id="loginState"></span>
-        </div>
-        <p class="small muted">Firestoreのルールを「ログイン必須」にしている場合は、ここでログインしてください。ログイン状態はこのタブを閉じるまで保持されます。</p>
+      <div class="flex">
+        <span id="loginState" style="font-weight:700"></span>
+        <button class="btn" id="logoutBtn" hidden>ログアウト</button>
       </div>
+      <p class="small muted" style="margin:10px 0 0">ログアウトするとログイン画面に戻り、台帳は表示されなくなります。再ログインはGoogle／メールアドレスのどちらでもできます。</p>
     </div>
     <div class="card" style="margin-bottom:14px">
       <h2>データ</h2>
@@ -471,11 +534,21 @@ service cloud.firestore {
     }
   }
 }</pre>
+      <p class="small">上のルールは「ログインできた人全員」が読み書きできます。Googleログインは誰でもアカウントを作れるため、自分だけに絞るなら、自分のメールアドレスを指定した下記の方が安全です（メールアドレス部分を自分のものに書き換えてください）。</p>
+      <pre class="code">rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /equipment/{docId} {
+      allow read, write: if request.auth != null
+        &amp;&amp; request.auth.token.email == 'your-email@example.com';
+    }
+  }
+}</pre>
       <h3>接続できないとき</h3>
       <ol class="steps">
         <li><strong>「データベースが見つかりません」</strong>：Firebaseコンソールで「構築 → Firestore Database」からデータベースを作成してください（プロジェクトだけではFirestoreは有効になりません）。</li>
-        <li><strong>「ルールに拒否されました」</strong>：上のルールの場合は、まずこの画面でログインしてください。ログインしても拒否される場合は、コンソールの「ルール」タブの内容と、Authenticationでメール／パスワードが有効化されユーザーが登録されているかを確認してください。</li>
-        <li><strong>ログインできない</strong>：Authenticationの「ログイン方法」でメール／パスワードを有効化し、「ユーザー」タブに自分のアカウントを追加してください。</li>
+        <li><strong>「ルールに拒否されました」</strong>：ログイン画面でログインしてから開いてください。ログイン済みでも拒否される場合は、コンソールの「ルール」タブの内容（コレクション名・メールアドレス指定の有無）を確認してください。</li>
+        <li><strong>ログインできない</strong>：Authenticationの「ログイン方法」でGoogleとメール／パスワードを有効化し、メール用は「ユーザー」タブに自分のアカウントを追加、「設定 → 承認済みドメイン」に公開先ドメイン（GitHub Pagesなら ○○.github.io）を追加してください。エラー画面にも原因と対処が表示されます。</li>
       </ol>
     </div>
   </section>
@@ -708,7 +781,8 @@ function toast(msg){
 
 /* ---------- state ---------- */
 let runtimeConfig={...firebaseConfig};
-let mode="setup";            // setup | demo | firestore
+let mode="setup";            // setup | login | demo | firestore
+let firebaseAuth=null, currentUser=null;
 let loadState="idle";        // idle | ok | error（接続エラー時は件数を不明として表示）
 let items=[];
 let idToken=null, refreshToken=null, tokenExpiry=0, loginEmail="";
@@ -799,10 +873,11 @@ function fsDecode(v){
   return null;
 }
 async function ensureToken(){
-  if(idToken&&Date.now()<tokenExpiry-60000) return;
-  if(refreshToken) await refreshIdToken();
+  if(firebaseAuth&&firebaseAuth.currentUser){
+    idToken=await firebaseAuth.currentUser.getIdToken();
+  }
 }
-async function fsFetch(path,options={}){
+async function fsFetch(path,options={},retried=false){
   await ensureToken();
   const sep=path.includes("?")?"&":"?";
   const url=`${fsBase()}${path}${sep}key=${encodeURIComponent(runtimeConfig.apiKey)}`;
@@ -812,6 +887,10 @@ async function fsFetch(path,options={}){
   const text=await res.text();
   let json=null; try{ json=text?JSON.parse(text):null; }catch(e){}
   if(!res.ok){
+    if(res.status===401&&!retried&&firebaseAuth&&firebaseAuth.currentUser){
+      idToken=await firebaseAuth.currentUser.getIdToken(true);
+      return fsFetch(path,options,true);
+    }
     const msg=json?.error?.message||`HTTP ${res.status}`;
     const err=new Error(msg); err.status=res.status; err.code=json?.error?.status||""; throw err;
   }
@@ -847,57 +926,139 @@ async function fsDelete(id){
   await fsFetch(`/${col}/${encodeURIComponent(id)}`,{method:"DELETE"});
 }
 
-/* ---------- Firebase Auth (REST) ---------- */
-function storeRefresh(){
+/* ---------- Firebase Authentication（Google／メール） ---------- */
+function authErrorInfo(e,method){
+  const code=(e&&e.code)||"";
+  const providerSteps=[
+    "Firebaseコンソールでプロジェクト「"+runtimeConfig.projectId+"」を開く",
+    "左メニュー「構築 → Authentication」→「始める」（未開始の場合）",
+    "「ログイン方法」タブで「"+(method==="Google"?"Google":"メール／パスワード")+"」を選んで有効化し、保存する"+(method==="Google"?"（サポートメールも選択）":""),
+    "このページに戻って、もう一度ログインする"
+  ];
+  if(code==="auth/operation-not-allowed"||code==="auth/configuration-not-found")
+    return {title:method+"ログインがまだ有効化されていません",
+      cause:"Firebase側でこのログイン方法が有効になっていないため、認証が拒否されました。",
+      steps:providerSteps,code};
+  if(code==="auth/unauthorized-domain")
+    return {title:"このドメインはログインを許可されていません",
+      cause:"ページを置いたドメインが、Firebaseの承認済みドメインに入っていません（GitHub Pagesに置いた直後によく起きます）。",
+      steps:["Firebaseコンソール →「構築 → Authentication」→「設定」タブ",
+        "「承認済みドメイン」→「ドメインを追加」で、このページのドメイン（GitHub Pagesなら ○○.github.io）を追加",
+        "数分待ってから再ログインする"],code};
+  if(["auth/popup-blocked","auth/popup-closed-by-user","auth/cancelled-popup-request",
+      "auth/operation-not-supported-in-this-environment"].includes(code))
+    return {title:"Googleのログイン画面を開けませんでした",
+      cause:"ブラウザやアプリ内表示がポップアップをブロックしたか、ログイン画面が閉じられました。",
+      steps:["このページをChromeやSafariなどのブラウザで直接開く（アプリ内ブラウザでは開けないことがあります）",
+        "ポップアップブロックを許可して、もう一度「Googleでログイン」を押す",
+        "それでも駄目な場合はメールアドレスでログインする"],code};
+  if(["auth/user-not-found","auth/invalid-credential","auth/wrong-password","auth/invalid-email","auth/missing-password"].includes(code))
+    return {title:"メールアドレスまたはパスワードが違います",
+      cause:"入力内容が、Firebaseに登録されたユーザーと一致しません（未登録の場合もこのエラーになります）。",
+      steps:["メールアドレスとパスワードの入力ミスを確認する",
+        "未登録なら Firebaseコンソール →「Authentication」→「ユーザー」タブで自分のアカウントを追加する",
+        "「ログイン方法」でメール／パスワードが有効化されているかも確認する"],code};
+  if(code==="auth/user-disabled")
+    return {title:"このアカウントは無効化されています",
+      cause:"Firebaseコンソールでこのユーザーが無効化されています。",
+      steps:["Firebaseコンソール →「Authentication」→「ユーザー」で対象ユーザーを有効化する"],code};
+  if(code==="auth/too-many-requests")
+    return {title:"ログイン試行が多すぎます",
+      cause:"短時間に何度も失敗したため、一時的に制限されています。",
+      steps:["しばらく（数分〜）待ってから再試行する","パスワードが正しいか先に確認する"],code};
+  if(code==="auth/network-request-failed")
+    return {title:"ネットワークに接続できませんでした",
+      cause:"認証サーバーへ接続できませんでした。",
+      steps:["インターネット接続を確認して再試行する"],code};
+  return {title:"ログインできませんでした",
+    cause:(e&&e.message)||"不明なエラーです。",
+    steps:["FirebaseコンソールでAuthenticationが開始され、ログイン方法（Google／メール）が有効化されているか確認する",
+      "承認済みドメインに公開先ドメインが入っているか確認する"],code:code||"unknown"};
+}
+function showAuthError(info){
+  const el=$("#authError");
+  el.innerHTML=`<strong>${escapeHtml(info.title)}</strong>${escapeHtml(info.cause)}`+
+    (info.steps&&info.steps.length?`<ol>${info.steps.map(x=>`<li>${escapeHtml(x)}</li>`).join("")}</ol>`:"")+
+    (info.code?`<div class="code-line">エラーコード：${escapeHtml(info.code)}</div>`:"");
+  el.hidden=false;
+  el.scrollIntoView({block:"nearest",behavior:"smooth"});
+}
+function clearAuthError(){ const el=$("#authError"); el.hidden=true; el.innerHTML=""; }
+function setAuthBusy(busy){
+  $("#authGoogleBtn").disabled=busy;
+  $("#authEmailBtn").disabled=busy;
+}
+function initAuth(){
+  if(typeof firebase==="undefined"||!firebase.auth){
+    mode="login"; showLogin(true); setConn("err","認証を読み込めません");
+    showAuthError({title:"Firebaseの認証ライブラリを読み込めませんでした",
+      cause:"Googleログイン用のスクリプト（gstatic.com）を取得できませんでした。",
+      steps:["インターネット接続を確認してページを再読み込みする",
+        "広告ブロッカー等で gstatic.com が止められていないか確認する"],code:"sdk-not-loaded"});
+    return;
+  }
   try{
-    const key="eq-refresh-"+runtimeConfig.projectId;
-    if(refreshToken) sessionStorage.setItem(key,JSON.stringify({r:refreshToken,e:loginEmail}));
-    else sessionStorage.removeItem(key);
-  }catch(e){}
+    const app=firebase.apps.length?firebase.app():firebase.initializeApp(runtimeConfig);
+    firebaseAuth=firebase.auth(app);
+  }catch(e){
+    mode="login"; showLogin(true); setConn("err","認証エラー");
+    showAuthError(authErrorInfo(e,"Google"));
+    return;
+  }
+  firebaseAuth.onAuthStateChanged(async user=>{
+    if(user){
+      currentUser=user;
+      loginEmail=user.email||"";
+      try{ idToken=await user.getIdToken(); }catch(e){ idToken=null; }
+      clearAuthError(); renderAuthUI(); renderConnInfo();
+      if(mode!=="demo") await connectFirestore();
+    }else{
+      currentUser=null; loginEmail=""; idToken=null;
+      renderAuthUI();
+      if(mode!=="demo"){
+        mode="login"; items=[]; loadState="idle";
+        setConn("","未ログイン");
+        showLogin(true); renderConnInfo();
+      }
+    }
+  },e=>{
+    mode="login"; showLogin(true); setConn("err","認証エラー");
+    showAuthError(authErrorInfo(e,"Google"));
+  });
 }
-function restoreRefresh(){
+async function signInGoogle(){
+  if(!firebaseAuth){ toast("認証の準備ができていません。再読み込みしてください"); return; }
+  clearAuthError(); setAuthBusy(true);
   try{
-    const raw=sessionStorage.getItem("eq-refresh-"+runtimeConfig.projectId);
-    if(raw){ const o=JSON.parse(raw); refreshToken=o.r; loginEmail=o.e||""; }
-  }catch(e){}
+    const provider=new firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({prompt:"select_account"});
+    await firebaseAuth.signInWithPopup(provider);
+    toast("ログインしました");
+  }catch(e){ showAuthError(authErrorInfo(e,"Google")); }
+  setAuthBusy(false);
 }
-async function login(email,password){
-  const res=await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(runtimeConfig.apiKey)}`,{
-    method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({email,password,returnSecureToken:true})
-  });
-  const json=await res.json().catch(()=>null);
-  if(!res.ok) throw new Error(authErrorText(json?.error?.message||`HTTP ${res.status}`));
-  idToken=json.idToken; refreshToken=json.refreshToken;
-  tokenExpiry=Date.now()+(parseInt(json.expiresIn)||3600)*1000;
-  loginEmail=email; storeRefresh();
+async function signInEmail(){
+  if(!firebaseAuth){ toast("認証の準備ができていません。再読み込みしてください"); return; }
+  const email=$("#authEmail").value.trim(), pw=$("#authPassword").value;
+  if(!email||!pw){
+    showAuthError({title:"メールアドレスとパスワードを入力してください",cause:"どちらかが空欄です。",steps:[],code:""});
+    return;
+  }
+  clearAuthError(); setAuthBusy(true);
+  try{
+    await firebaseAuth.signInWithEmailAndPassword(email,pw);
+    $("#authPassword").value="";
+    toast("ログインしました");
+  }catch(e){ showAuthError(authErrorInfo(e,"メール")); }
+  setAuthBusy(false);
 }
-async function refreshIdToken(){
-  const res=await fetch(`https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(runtimeConfig.apiKey)}`,{
-    method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},
-    body:new URLSearchParams({grant_type:"refresh_token",refresh_token:refreshToken})
-  });
-  const json=await res.json().catch(()=>null);
-  if(!res.ok){ idToken=null; refreshToken=null; storeRefresh(); throw new Error("ログインの有効期限が切れました。再度ログインしてください。"); }
-  idToken=json.id_token; refreshToken=json.refresh_token;
-  tokenExpiry=Date.now()+(parseInt(json.expires_in)||3600)*1000;
-  storeRefresh();
+async function doLogout(){
+  try{ if(firebaseAuth) await firebaseAuth.signOut(); }catch(e){}
+  currentUser=null; loginEmail=""; idToken=null; items=[]; loadState="idle";
+  mode="login"; setConn("","未ログイン");
+  closeDetail(); showLogin(true); renderAuthUI(); renderConnInfo();
+  toast("ログアウトしました");
 }
-function authErrorText(code){
-  const map={
-    EMAIL_NOT_FOUND:"メールアドレスが登録されていません",
-    INVALID_PASSWORD:"パスワードが違います",
-    INVALID_LOGIN_CREDENTIALS:"メールアドレスまたはパスワードが違います",
-    USER_DISABLED:"このユーザーは無効化されています",
-    OPERATION_NOT_ALLOWED:"メール／パスワード認証が有効化されていません（Firebaseコンソールで有効化してください）",
-    TOO_MANY_ATTEMPTS_TRY_LATER:"試行回数が多すぎます。しばらく待ってください"
-  };
-  return map[code]||code;
-}
-function logout(){
-  idToken=null; refreshToken=null; tokenExpiry=0; loginEmail=""; storeRefresh();
-}
-
 /* ---------- data operations (demo / firestore 共通) ---------- */
 async function persistItem(it){
   it.updatedAt=todayStr();
@@ -916,7 +1077,7 @@ async function loadFromFirestore(){
 }
 function friendlyError(e){
   if(e.code==="PERMISSION_DENIED"||e.status===403||e.status===401)
-    return "原因：Firestoreのセキュリティルールに拒否されました。対処：①「設定・データ」からログインする ②FirebaseコンソールのFirestore「ルール」が、ログイン済みユーザーに equipment コレクションの読み書きを許可しているか確認してください。";
+    return "原因：Firestoreのセキュリティルールに拒否されました。対処：①ログインし直す ②FirebaseコンソールのFirestore「ルール」が、ログイン中のアカウント（メールアドレス指定がある場合はそのアドレス）に equipment コレクションの読み書きを許可しているか確認してください。";
   if(e.code==="NOT_FOUND"||e.status===404)
     return "原因：Firestoreデータベースが見つかりません。対処：Firebaseコンソールで「構築 → Firestore Database」からデータベースを作成してください（未作成のプロジェクトではこのエラーになります）。プロジェクトIDが合っているかも確認してください。";
   if(e.code==="FAILED_PRECONDITION")
@@ -935,24 +1096,47 @@ function setConn(state,text){
   b.className="conn"+(state==="ok"?" ok":state==="err"?" err":"");
   $("#connText").textContent=text;
 }
+function userLabel(){
+  if(!currentUser) return "";
+  const name=currentUser.displayName||"";
+  const email=currentUser.email||"";
+  return name&&email?`${name}（${email}）`:(name||email);
+}
+function renderAuthUI(){
+  const chip=$("#userChip");
+  if(currentUser&&mode!=="demo"){
+    $("#userName").textContent=userLabel();
+    chip.hidden=false;
+  }else chip.hidden=true;
+}
 function renderConnInfo(){
   const el=$("#connInfo");
   if(mode==="demo"){
-    el.innerHTML=`<span class="badge warn">デモ表示中</span> 変更は保存されません。Firestore設定を入れると実データで使えます。`;
-  }else if(mode==="firestore"){
+    el.innerHTML=`<span class="badge warn">デモ表示中</span> 変更は保存されません。ログインすると実データで使えます。`;
+  }else if(mode==="firestore"||mode==="login"){
     el.innerHTML=`プロジェクト <code class="inline">${escapeHtml(runtimeConfig.projectId)}</code> ／ コレクション <code class="inline">${escapeHtml(appSettings.collection)}</code>`+
-      (loginEmail?` ／ ログイン中：${escapeHtml(loginEmail)}`:" ／ 未ログイン");
+      (currentUser?` ／ ログイン中：${escapeHtml(userLabel())}`:" ／ 未ログイン");
   }else{
     el.textContent="未接続（firebaseConfigが未入力です）";
   }
-  $("#loginState").textContent=loginEmail?`ログイン中：${loginEmail}`:"";
-  $("#logoutBtn").hidden=!loginEmail;
+  $("#loginState").textContent=currentUser?`ログイン中：${userLabel()}`:"未ログイン";
+  $("#logoutBtn").hidden=!currentUser;
   $("#collectionName").textContent=appSettings.collection;
   $("#qrPayloadExample").textContent=qrPayload(items[0]||{id:"ANK-002",labelGen:2});
+  renderAuthUI();
 }
 function showSetup(show){
   $("#setupView").hidden=!show;
+  $("#loginView").hidden=true;
   $$("main .view").forEach(v=>v.style.display=show?"none":"");
+  document.querySelector("nav.tabs").style.display=show?"none":"";
+  if(!show) switchView(currentView);
+}
+function showLogin(show=true){
+  $("#loginView").hidden=!show;
+  $("#setupView").hidden=true;
+  $$("main .view").forEach(v=>v.style.display=show?"none":"");
+  document.querySelector("nav.tabs").style.display=show?"none":"";
   if(!show) switchView(currentView);
 }
 let currentView="ledger";
@@ -1043,7 +1227,8 @@ function renderLedgerBanner(){
     el.innerHTML=`<div class="banner warn"><div class="grow"><strong>デモ表示中</strong>：変更は保存されません。</div>
       <button class="btn small" id="exitDemoBtn">デモを終了</button></div>`;
     $("#exitDemoBtn").addEventListener("click",()=>{
-      if(configReady(runtimeConfig)){ connectFirestore(); }
+      if(currentUser){ connectFirestore(); }
+      else if(configReady(runtimeConfig)){ mode="login"; items=[]; setConn("","未ログイン"); showLogin(true); renderConnInfo(); }
       else{ mode="setup"; items=[]; setConn("","未接続"); showSetup(true); renderAll(); }
     });
   }else if(mode==="firestore"&&loadState==="ok"&&items.length===0){
@@ -1581,13 +1766,17 @@ async function importJson(file){
 
 /* ---------- connect / init ---------- */
 async function connectFirestore(){
+  if(!currentUser){
+    mode="login"; items=[]; loadState="idle";
+    setConn("","未ログイン"); showLogin(true); renderConnInfo();
+    return;
+  }
   mode="firestore";
   setConn("","接続中…");
-  restoreRefresh();
   try{
     await loadFromFirestore();
     loadState="ok";
-    setConn("ok",`Firestore接続中${loginEmail?"（"+loginEmail+"）":""}`);
+    setConn("ok","Firestore接続中");
     showSetup(false); renderAll();
     openFromHash();
     if(items.length===0) toast("台帳は空です。初期データを投入できます");
@@ -1597,10 +1786,10 @@ async function connectFirestore(){
     showSetup(false); renderAll();
     $("#ledgerBanner").innerHTML=`<div class="banner err"><div class="grow">
       <strong>Firestoreに接続できませんでした。</strong><br>${escapeHtml(friendlyError(e))}</div>
-      <button class="btn small navy" id="goLoginBtn">ログインする</button>
+      <button class="btn small navy" id="goLoginBtn">ログインし直す</button>
       <button class="btn small" id="retryBtn">再試行</button>
       <button class="btn small" id="errDemoBtn">デモ表示で画面確認</button></div>`;
-    $("#goLoginBtn").addEventListener("click",()=>switchView("settings"));
+    $("#goLoginBtn").addEventListener("click",doLogout);
     $("#retryBtn").addEventListener("click",connectFirestore);
     $("#errDemoBtn").addEventListener("click",enterDemo);
   }
@@ -1628,7 +1817,7 @@ function parsePastedConfig(text){
 
 function init(){
   $$("nav.tabs button").forEach(b=>b.addEventListener("click",()=>{
-    if(mode==="setup"){ toast("まずFirebase設定を入れるか、デモ表示を開いてください"); return; }
+    if(mode==="setup"||mode==="login"){ toast("まずログインしてください"); return; }
     switchView(b.dataset.view);
   }));
   $("#searchInput").addEventListener("input",renderLedger);
@@ -1655,30 +1844,26 @@ function init(){
   $("#printBtn").addEventListener("click",()=>{
     if(!selectedLabels.size){ toast("印刷する機材を選択してください"); return; }
     buildPrintArea();
-    toast("印刷ダイアログで倍率100%・余白なしにしてください");
-    setTimeout(()=>window.print(),350);
+    openModal(`<h2>ラベルを印刷する</h2>
+      <p>印刷用レイアウト（エーワン L44A-30）の準備ができました。ブラウザの印刷を開いてください。</p>
+      <ol class="steps">
+        <li>パソコン：<strong>Ctrl+P</strong>（Macは <strong>⌘+P</strong>）／スマホ：ブラウザメニューの「印刷」または「共有 → プリント」</li>
+        <li>用紙 <strong>A4</strong>、倍率 <strong>100%</strong>（「用紙に合わせる」は切る）、余白 <strong>なし</strong></li>
+        <li>背景のグラフィックはONのままでOKです</li>
+      </ol>
+      <div class="flex" style="justify-content:flex-end">
+        <button class="btn primary" id="printGuideClose">閉じる</button>
+      </div>`);
+    $("#printGuideClose").addEventListener("click",closeModal);
   });
   window.addEventListener("beforeprint",buildPrintArea);
   // settings
-  $("#loginBtn").addEventListener("click",async()=>{
-    const email=$("#loginEmail").value.trim(), pw=$("#loginPassword").value;
-    if(mode==="demo"){ toast("デモ表示中はログインできません"); return; }
-    if(!configReady(runtimeConfig)){ toast("firebaseConfigが未入力です"); return; }
-    if(!email||!pw){ toast("メールアドレスとパスワードを入力してください"); return; }
-    const btn=$("#loginBtn"); btn.disabled=true;
-    try{
-      await login(email,pw);
-      $("#loginPassword").value="";
-      toast("ログインしました");
-      await connectFirestore();
-      switchView("ledger");
-    }catch(e){ toast(friendlyError(e)); }
-    btn.disabled=false;
-  });
-  $("#logoutBtn").addEventListener("click",async()=>{
-    logout(); toast("ログアウトしました");
-    if(mode==="firestore") await connectFirestore(); else renderConnInfo();
-  });
+  $("#authGoogleBtn").addEventListener("click",signInGoogle);
+  $("#authEmailBtn").addEventListener("click",signInEmail);
+  $("#authPassword").addEventListener("keydown",e=>{ if(e.key==="Enter") signInEmail(); });
+  $("#authEmail").addEventListener("keydown",e=>{ if(e.key==="Enter") $("#authPassword").focus(); });
+  $("#logoutBtn").addEventListener("click",doLogout);
+  $("#logoutBtnTop").addEventListener("click",doLogout);
   $("#exportBtn").addEventListener("click",exportJson);
   $("#importBtn").addEventListener("click",()=>$("#importFile").click());
   $("#importFile").addEventListener("change",e=>{
@@ -1686,7 +1871,7 @@ function init(){
     e.target.value="";
   });
   $("#seedBtn").addEventListener("click",()=>{
-    if(mode==="setup"){ toast("まずFirestoreに接続してください"); return; }
+    if(mode==="setup"||mode==="login"){ toast("まずログインしてください"); return; }
     seedInitial();
   });
   $("#qrBaseInput").addEventListener("input",e=>{
@@ -1695,15 +1880,21 @@ function init(){
   });
   // setup screen
   $("#demoBtn").addEventListener("click",enterDemo);
+  $("#demoBtnLogin").addEventListener("click",enterDemo);
   $("#pasteConnectBtn").addEventListener("click",async()=>{
     const cfg=parsePastedConfig($("#pasteConfig").value);
     if(!configReady(cfg)){ toast("apiKeyとprojectIdが読み取れませんでした。貼り付け内容を確認してください"); return; }
     runtimeConfig=cfg;
-    await connectFirestore();
+    mode="login"; setConn("","ログイン確認中…"); showLogin(true); renderConnInfo();
+    initAuth();
   });
 
   if(configReady(runtimeConfig)){
-    connectFirestore();
+    mode="login";
+    setConn("","ログイン確認中…");
+    showLogin(true);
+    renderConnInfo();
+    initAuth();
   }else{
     mode="setup";
     setConn("","未設定");

@@ -317,6 +317,17 @@ details.help .small{margin-top:8px}
 .label .hw-date i.y{flex:1.5}.label .hw-date i.m,.label .hw-date i.d{flex:1}
 #printArea{display:none}
 
+
+/* ===== QRスキャン ===== */
+.qrscan-box{background:var(--surface);border-radius:16px;padding:16px;width:min(460px,100%);box-shadow:var(--shadow)}
+.qrscan-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.qrscan-head strong{font-size:16px}
+.qrscan-video{position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:4/3}
+.qrscan-video video{width:100%;height:100%;object-fit:cover;display:block}
+.qrscan-frame{position:absolute;inset:18% 14%;border:2px solid rgba(255,255,255,.9);border-radius:12px;box-shadow:0 0 0 9999px rgba(0,0,0,.28)}
+.qrscan-box p{margin:10px 0 0}
+@media (max-width:520px){.qrscan-video{aspect-ratio:3/4}}
+
 @media print{
   @page{size:A4;margin:0}
   body{background:#fff;padding:0}
@@ -451,6 +462,7 @@ service cloud.firestore {
       <select id="locationFilter" aria-label="場所で絞り込み"><option value="">すべての場所</option></select>
       <button class="btn primary" id="addBtn">＋ 機材を登録</button>
       <button class="btn" id="reloadBtn" title="Firestoreから再読み込み">↻ 更新</button>
+      <button class="btn" id="qrScanBtn" title="カメラでQRコードを読み取る">📷 QR読み取り</button>
     </div>
     <div class="quick" id="quickFilters"></div>
     <div class="item-list" id="itemList"></div>
@@ -560,6 +572,19 @@ service cloud.firestore {
 <div class="modal" id="modal"><div class="modal-box" id="modalBox"></div></div>
 <div class="toast" id="toast" role="status"></div>
 <div id="printArea" aria-hidden="true"></div>
+
+<div class="modal" id="qrScan" role="dialog" aria-modal="true" aria-label="QRコード読み取り">
+  <div class="qrscan-box">
+    <div class="qrscan-head">
+      <strong>QRコード読み取り</strong>
+      <button class="icon-btn" id="qrScanClose" aria-label="閉じる">✕</button>
+    </div>
+    <div class="qrscan-video"><video id="qrVideo" playsinline muted autoplay></video><div class="qrscan-frame"></div></div>
+    <p class="small" id="qrScanMsg">カメラを起動しています…</p>
+    <p class="small muted" id="qrScanResult"></p>
+    <canvas id="qrCanvas" hidden></canvas>
+  </div>
+</div>
 
 <script>
 "use strict";
@@ -1902,6 +1927,131 @@ function init(){
     renderConnInfo();
   }
 }
+
+/* ================================================================
+   QRコード読み取り（カメラ）
+   ・BarcodeDetector が使える端末はネイティブ検出
+   ・非対応（iOS Safari等）は jsQR をCDNから読み込んで解析
+   ・読み取った文字列から管理番号を取り出して機材詳細を開く
+================================================================ */
+let qrStream=null, qrTimer=0, qrRunning=false, qrJsQR=null, qrLastText="", qrLastAt=0, qrDetector;
+
+function qrLoadLib(){
+  if(window.jsQR) return Promise.resolve(window.jsQR);
+  if(qrJsQR) return qrJsQR;
+  qrJsQR=new Promise((resolve,reject)=>{
+    const sc=document.createElement("script");
+    sc.src="https://unpkg.com/jsqr@1.4.0/dist/jsQR.js";
+    sc.onload=()=>window.jsQR?resolve(window.jsQR):reject(new Error("no jsQR"));
+    sc.onerror=()=>reject(new Error("load error"));
+    document.head.appendChild(sc);
+  });
+  return qrJsQR;
+}
+function qrGetDetector(){
+  if(qrDetector!==undefined) return qrDetector;
+  try{ qrDetector=("BarcodeDetector" in window)?new BarcodeDetector({formats:["qr_code"]}):null; }
+  catch(e){ qrDetector=null; }
+  return qrDetector;
+}
+function qrPayloadToId(text){
+  const t=(text||"").trim();
+  if(!t) return "";
+  let id="";
+  if(/^https?:\/\//i.test(t)){
+    const mHash=t.match(/#([^#\/]+)(?:\/\d+)?$/);
+    const mQuery=t.match(/[?&](?:id|item)=([^&#]+)/);
+    if(mHash) id=mHash[1];
+    else if(mQuery) id=mQuery[1];
+    else{
+      const mPath=t.replace(/[?#].*$/,"").match(/\/([A-Za-z0-9_-]+)\/?$/);
+      if(mPath) id=mPath[1];
+    }
+  }else{
+    id=t.split("#")[0];
+  }
+  return decodeURIComponent(id).replace(/\/\d+$/,"").trim();
+}
+function qrFindItem(id){
+  const key=(id||"").toLowerCase();
+  return items.find(x=>(x.id||"").toLowerCase()===key);
+}
+async function qrOpen(){
+  qrStop();
+  $("#qrScan").classList.add("open");
+  $("#qrScanMsg").textContent="カメラを起動しています…";
+  $("#qrScanResult").textContent="";
+  qrLastText=""; qrLastAt=0;
+  try{
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia) throw new Error("unsupported");
+    qrStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+    const v=$("#qrVideo");
+    v.srcObject=qrStream;
+    await v.play().catch(()=>{});
+    $("#qrScanMsg").textContent="QRコードを枠に合わせてください";
+    qrRunning=true;
+    qrTimer=setTimeout(qrTick,200);
+  }catch(err){
+    const name=(err&&err.name)||"";
+    let msg="カメラを起動できませんでした。";
+    if(name==="NotAllowedError") msg="カメラの使用が許可されていません。ブラウザの設定で許可してください。";
+    else if(name==="NotFoundError") msg="カメラが見つかりませんでした。";
+    else if(location.protocol!=="https:"&&location.hostname!=="localhost") msg="カメラはHTTPSのページでのみ使えます。";
+    $("#qrScanMsg").textContent=msg;
+  }
+}
+async function qrTick(){
+  if(!qrRunning) return;
+  const v=$("#qrVideo");
+  let text="";
+  try{
+    const det=qrGetDetector();
+    if(det){
+      const codes=await det.detect(v);
+      if(codes&&codes.length) text=codes[0].rawValue||"";
+    }
+    if(!text){
+      const lib=await qrLoadLib().catch(()=>null);
+      if(lib){
+        const w=v.videoWidth||0,h=v.videoHeight||0;
+        if(w&&h){
+          const c=$("#qrCanvas");
+          c.width=w;c.height=h;
+          const ctx=c.getContext("2d",{willReadFrequently:true});
+          ctx.drawImage(v,0,0,w,h);
+          const img=ctx.getImageData(0,0,w,h);
+          const res=lib(img.data,w,h);
+          if(res&&res.data) text=res.data;
+        }
+      }
+    }
+  }catch(e){}
+  if(text&&(text!==qrLastText||Date.now()-qrLastAt>2500)){
+    qrLastText=text; qrLastAt=Date.now();
+    const id=qrPayloadToId(text);
+    const it=qrFindItem(id);
+    if(it){
+      qrStop();
+      openDetail(it.id,"QRコードから開きました");
+      return;
+    }
+    $("#qrScanResult").textContent="読み取った内容："+text+"（一致する機材が見つかりません）";
+  }
+  if(qrRunning) qrTimer=setTimeout(qrTick,180);
+}
+function qrStop(){
+  qrRunning=false;
+  if(qrTimer){clearTimeout(qrTimer);qrTimer=0;}
+  if(qrStream){qrStream.getTracks().forEach(t=>{try{t.stop();}catch(e){}});qrStream=null;}
+  const v=$("#qrVideo");
+  if(v) v.srcObject=null;
+  const box=$("#qrScan");
+  if(box) box.classList.remove("open");
+}
+$("#qrScanBtn").addEventListener("click",qrOpen);
+$("#qrScanClose").addEventListener("click",qrStop);
+$("#qrScan").addEventListener("click",e=>{ if(e.target.id==="qrScan") qrStop(); });
+
 init();
 </script>
 </body>
